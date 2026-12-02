@@ -49,6 +49,24 @@ export interface Chapter {
   topics: Topic[];
 }
 
+export type BookResourceCategory =
+  | 'Core Textbook'
+  | 'NCERT Exemplar'
+  | 'Reference'
+  | 'Question Bank'
+  | 'Competitive Prep';
+
+export interface BookResource {
+  id: string;
+  title: string;
+  authors: string;
+  publisher: string;
+  category: BookResourceCategory;
+  bestFor: string;
+  officialUrl?: string;
+  chapterFocus?: string;
+}
+
 export interface Subject {
   id: string;
   name: string;
@@ -57,7 +75,16 @@ export interface Subject {
   category: 'STEM' | 'Humanities' | 'Languages';
   color: string;
   description: string;
+  books?: BookResource[];
+  syllabus?: SyllabusMetadata;
   chapters: Chapter[];
+}
+
+export interface SyllabusMetadata {
+  board: 'CBSE' | 'NCERT-aligned';
+  academicSession: string;
+  sourceUrl: string;
+  reviewStatus: 'Official source linked; content audit pending';
 }
 
 export interface ClassInfo {
@@ -70,6 +97,13 @@ export interface ClassInfo {
   subjectsCount: number;
 }
 
+export type QuizQuestionType =
+  | 'MCQ'
+  | 'Assertion-Reasoning'
+  | 'Case-Study'
+  | 'Competency'
+  | 'PYQ';
+
 export interface QuizQuestion {
   id: string;
   questionText: string;
@@ -79,6 +113,10 @@ export interface QuizQuestion {
   solutionSteps?: string[];
   keyConcept?: string;
   difficulty?: 'easy' | 'medium' | 'hard';
+  questionType?: QuizQuestionType;
+  yearTag?: string;
+  marks?: number;
+  isPredictable?: boolean;
 }
 
 export interface Quiz {
@@ -89,7 +127,61 @@ export interface Quiz {
   classId: ClassId;
   description: string;
   passingScore: number;
+  quizCategory?: 'chapter' | 'pyq' | 'mock' | 'predictable';
+  durationMinutes?: number;
   questions: QuizQuestion[];
+}
+
+export interface QuestionTypologyItem {
+  type: string;
+  percentage: number;
+  marksLabel: string;
+  description: string;
+}
+
+export interface PredictableTopic {
+  topic: string;
+  chapter: string;
+  frequency: string;
+  questionFormat: string;
+  marksPotential: string;
+  tip: string;
+}
+
+export interface ExamPaperSection {
+  name: string;
+  marksPerQuestion: number;
+  questionCount: number;
+  totalMarks: number;
+  focus: string;
+}
+
+export interface ExamPaperSampleQuestion {
+  qNo: string;
+  section: string;
+  type: string;
+  marks: number;
+  question: string;
+  keyPoints: string[];
+}
+
+export interface ExamPaper {
+  id: string;
+  title: string;
+  kind: 'PYQ' | 'Mock Paper';
+  year: string;
+  classId: ClassId;
+  subjectId: string;
+  subjectName: string;
+  totalMarks: number;
+  questionCount: number;
+  questionCountSource?: string;
+  patternUrl?: string;
+  duration: string;
+  quizId: string;
+  summary: string;
+  sections: ExamPaperSection[];
+  sampleQuestions: ExamPaperSampleQuestion[];
 }
 
 export interface RecentlyViewedItem {
@@ -108,6 +200,44 @@ export interface QuizScoreRecord {
   score: number;
   total: number;
   percentage: number;
+  date: string;
+  missedConcepts?: string[];
+  missedQuestionIds?: string[];
+}
+
+export interface SpacedReviewItem {
+  question: QuizQuestion;
+  sourceQuizId: string;
+  concept: string;
+  dueAt: string;
+  intervalDays: number;
+  repetitions: number;
+  lastReviewedAt?: string;
+}
+
+export type StudyTargetGoal = 'boards-90' | 'pass-strong' | 'concept-foundation';
+export type StudyFocusStyle = 'balanced' | 'practice-heavy' | 'revision-heavy';
+
+export interface StudyPlanSettings {
+  examDate: string;
+  dailyMinutes: number;
+  weakSubjects?: string[];
+  weakTopicsNote?: string;
+  targetGoal?: StudyTargetGoal;
+  preferredFocus?: StudyFocusStyle;
+  studyDaysPerWeek?: number;
+  completedRoutineDays?: string[];
+}
+
+export interface StudyStreak {
+  currentStreak: number;
+  longestStreak: number;
+  lastActiveDate: string;
+  activeDates: string[];
+}
+
+export interface RecommendationFeedbackRecord {
+  status: 'dismissed' | 'helpful';
   date: string;
 }
 

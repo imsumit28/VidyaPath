@@ -15,14 +15,14 @@ export const Badge: React.FC<BadgeProps> = ({
   className = '',
 }) => {
   const variantStyles = {
-    sky: 'bg-sky-50 text-sky-700 border-sky-200',
-    blue: 'bg-blue-50 text-blue-700 border-blue-200',
-    teal: 'bg-blue-50 text-blue-700 border-blue-200',
-    emerald: 'bg-blue-50 text-blue-700 border-blue-200',
-    amber: 'bg-amber-50 text-amber-800 border-amber-200',
-    slate: 'bg-slate-100 text-slate-700 border-slate-200',
-    rose: 'bg-rose-50 text-rose-700 border-rose-200',
-    indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    sky: 'bg-sky-500/10 text-sky-400 border-sky-500/30',
+    blue: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
+    teal: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
+    emerald: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
+    amber: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
+    slate: 'bg-neutral-800 text-neutral-200 border-neutral-800',
+    rose: 'bg-rose-500/10 text-rose-400 border-rose-500/30',
+    indigo: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
   };
 
   const sizeStyles = {

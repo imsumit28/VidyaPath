@@ -18,6 +18,9 @@ export interface StoreSchema {
   progress: Record<string, UserProgressData>;
   notes: Record<string, StudyNoteRecord>; // key: `${userId}_${topicId}`
   feedbacks: FeedbackSubmissionRecord[];
+  credentials: Record<string, { userId: string; salt: string; passwordHash: string }>;
+  sessions: Record<string, { userId: string; expiresAt: string }>;
+  tutorUsage: { day: string; total: number; clients: Record<string, number> };
 }
 
 // Initial seed data
@@ -74,6 +77,9 @@ const initialData: StoreSchema = {
       submittedAt: new Date().toISOString(),
     },
   ],
+  credentials: {},
+  sessions: {},
+  tutorUsage: { day: new Date().toISOString().slice(0, 10), total: 0, clients: {} },
 };
 
 class DataStore {
@@ -90,7 +96,14 @@ class DataStore {
       }
       if (fs.existsSync(STORE_FILE)) {
         const raw = fs.readFileSync(STORE_FILE, 'utf-8');
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw) as Partial<StoreSchema>;
+        return {
+          ...initialData,
+          ...parsed,
+          credentials: parsed.credentials || {},
+          sessions: parsed.sessions || {},
+          tutorUsage: parsed.tutorUsage || { day: new Date().toISOString().slice(0, 10), total: 0, clients: {} },
+        };
       }
     } catch (err) {
       console.warn('[DataStore] Failed to load store from disk, using in-memory seed.', err);
@@ -116,6 +129,51 @@ class DataStore {
 
   getUserByUsername(username: string): UserProfile | undefined {
     return Object.values(this.data.users).find((u) => u.username.toLowerCase() === username.toLowerCase());
+  }
+
+  getCredential(username: string) {
+    return this.data.credentials[username.toLowerCase()];
+  }
+
+  saveCredential(username: string, credential: StoreSchema['credentials'][string]) {
+    this.data.credentials[username.toLowerCase()] = credential;
+    this.persist();
+  }
+
+  saveSession(tokenHash: string, session: StoreSchema['sessions'][string]) {
+    this.data.sessions[tokenHash] = session;
+    this.persist();
+  }
+
+  getSession(tokenHash: string) {
+    const session = this.data.sessions[tokenHash];
+    if (session && Date.parse(session.expiresAt) <= Date.now()) {
+      delete this.data.sessions[tokenHash];
+      this.persist();
+      return undefined;
+    }
+    return session;
+  }
+
+  deleteSession(tokenHash: string) {
+    delete this.data.sessions[tokenHash];
+    this.persist();
+  }
+
+  reserveTutorUsage(clientHash: string, clientDailyLimit: number, globalDailyLimit: number): { allowed: boolean; reason?: string; remaining: number } {
+    const today = new Date().toISOString().slice(0, 10);
+    if (this.data.tutorUsage.day !== today) this.data.tutorUsage = { day: today, total: 0, clients: {} };
+    const clientCount = this.data.tutorUsage.clients[clientHash] || 0;
+    if (this.data.tutorUsage.total >= globalDailyLimit) {
+      return { allowed: false, reason: 'The study tutor has reached today’s total usage limit. Please try again tomorrow.', remaining: 0 };
+    }
+    if (clientCount >= clientDailyLimit) {
+      return { allowed: false, reason: 'You have reached your daily tutor limit. Please try again tomorrow.', remaining: 0 };
+    }
+    this.data.tutorUsage.total += 1;
+    this.data.tutorUsage.clients[clientHash] = clientCount + 1;
+    this.persist();
+    return { allowed: true, remaining: clientDailyLimit - clientCount - 1 };
   }
 
   createUser(user: UserProfile): UserProfile {

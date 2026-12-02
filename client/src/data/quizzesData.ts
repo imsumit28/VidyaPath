@@ -1,5 +1,7 @@
 import type { Quiz, QuizQuestion, ClassId, Chapter, Subject } from '../types';
 import { PLANS, EXTRA_PLANS, type ChapterPlan } from './curriculumExpansion';
+import { getQuestionsForChapterAndSubject } from './subjectConceptQuestions';
+import { shuffleQuestionOptions } from '../utils/quizShuffle';
 
 const SUBJECT_NAMES: Record<string, string> = {
   mathematics: 'Mathematics',
@@ -1426,409 +1428,60 @@ export function generatePlanQuiz(
   const c2 = plan.concepts[2] || 'Practical applications';
   const [d1, d2, d3] = getSubjectDistractors(subjectId);
 
-  const questions: QuizQuestion[] = [
-    // 🟢 EASY QUESTIONS (1-10)
+  const chapterAnchored: QuizQuestion[] = [
     {
-      id: `${quizId}-q1`,
-      questionText: `What is the primary learning objective of NCERT Class ${classId} ${subjectName}, Chapter ${chapterNumber}: "${plan.title}"?`,
+      id: `${quizId}-anchor-1`,
+      questionText: `In NCERT Class ${classId} ${subjectName} Chapter ${chapterNumber} ("${plan.title}"), which statement accurately captures the chapter focus?`,
       options: [
-        'Memorizing arbitrary formulas without verifying physical or mathematical constraints.',
         cleanSentence(plan.focus),
-        'Skipping foundational definitions and focusing exclusively on isolated numerical shortcuts.',
         d1,
-      ],
-      correctIndex: 1,
-      explanation: `According to the NCERT curriculum, the main learning objective of "${plan.title}" is to ${plan.focus.toLowerCase().replace(/\.$/, '')}.`,
-      difficulty: 'easy',
-    },
-    {
-      id: `${quizId}-q2`,
-      questionText: `Which of the following defines the foundational scope of "${c0}" in "${plan.title}"?`,
-      options: [
-        `It establishes the core definitions and fundamental conditions governing ${plan.title}.`,
-        `It is an empirical approximation that holds only under isolated artificial conditions.`,
+        'Memorising isolated values without understanding conditions of validity.',
         d2,
-        `It replaces formal scientific principles with unverified trial-and-error rules.`,
       ],
       correctIndex: 0,
-      explanation: `In NCERT Class ${classId} ${subjectName}, "${c0}" forms the foundational conceptual anchor of "${plan.title}".`,
+      explanation: `NCERT Class ${classId} ${subjectName} Chapter ${chapterNumber} ("${plan.title}") focuses on: ${plan.focus}`,
       difficulty: 'easy',
+      questionType: 'MCQ',
+      keyConcept: plan.title,
     },
     {
-      id: `${quizId}-q3`,
-      questionText: `Which of the following best summarizes the recommended NCERT approach for mastering "${plan.title}"?`,
+      id: `${quizId}-anchor-2`,
+      questionText: `Which triad of core concepts defines the curriculum scope of "${plan.title}"?`,
       options: [
-        'Focus only on multiple choice elimination tricks without understanding underlying derivations.',
-        'Rely exclusively on memorization without practicing problem-solving or analytical writing.',
+        `${c0}, ${c1}, and ${c2}`,
+        'Unrelated historical dates without conceptual linkages',
         d2,
-        `Master the core ideas (${c0} and ${c1}), study textbook worked examples, and solve end-of-chapter exercises systematically.`,
-      ],
-      correctIndex: 3,
-      explanation: `NCERT pedagogy promotes deep conceptual mastery of "${plan.title}" by uniting theory (${c0}, ${c1}) with thorough practice of textbook exercises and diagrams.`,
-      difficulty: 'easy',
-    },
-    {
-      id: `${quizId}-q4`,
-      questionText: `What is the standard notation and definition requirement when introducing "${c1}"?`,
-      options: [
-        `Stating explicit domain constraints, standard units, and unambiguous notation before solving.`,
-        `Omitting variable definitions since symbols are self-evident across all problems.`,
         d3,
-        `Assuming all constants equal unity regardless of the specified numerical values.`,
       ],
       correctIndex: 0,
-      explanation: `NCERT examination guidelines require students to state clear variable definitions and domain conditions when introducing "${c1}".`,
-      difficulty: 'easy',
-    },
-    {
-      id: `${quizId}-q5`,
-      questionText: `What is the significance of the textbook summary ("What you have studied") for "${plan.title}"?`,
-      options: [
-        `It provides an integrated review of governing laws, operational definitions, and essential theorems.`,
-        `It replaces the need to practice textbook numerical problems.`,
-        d1,
-        `It contains unverified historical anecdotes that are omitted from examinations.`,
-      ],
-      correctIndex: 0,
-      explanation: `The NCERT summary provides a concise compilation of core theorems, relations, and definitions for "${plan.title}".`,
-      difficulty: 'easy',
-    },
-    {
-      id: `${quizId}-q6`,
-      questionText: `In "${plan.title}", what role do standard NCERT diagrams and schematic figures serve?`,
-      options: [
-        `They visually ground theoretical definitions and guide correct analytical and geometrical setup.`,
-        `They are purely decorative illustrations not assessed in board exams.`,
-        d2,
-        `They can be sketched without standard labels or reference axes.`,
-      ],
-      correctIndex: 0,
-      explanation: `Diagrams in "${plan.title}" establish spatial relationships, sign conventions, and visual verification of physical/mathematical systems.`,
-      difficulty: 'easy',
-    },
-    {
-      id: `${quizId}-q7`,
-      questionText: `Which of the following is true regarding foundational terminology in "${c0}"?`,
-      options: [
-        `Terms have precise textbook definitions with explicit conditions of applicability.`,
-        `Terminology can be used interchangeably with unrelated concepts from other units.`,
-        d3,
-        `Definitions only apply when numerical values are integers.`,
-      ],
-      correctIndex: 0,
-      explanation: `Scientific and mathematical rigor in "${plan.title}" depends on accurate recall and application of core terminology in "${c0}".`,
-      difficulty: 'easy',
-    },
-    {
-      id: `${quizId}-q8`,
-      questionText: `When beginning a multi-part exercise on "${c1}", what is the first step recommended by teachers?`,
-      options: [
-        `Reading the problem carefully, listing given parameters with standard units, and identifying the required target quantity.`,
-        `Immediately applying the formula from the most recent page without checking given data.`,
-        d1,
-        `Guessing whether the final value will be positive or negative.`,
-      ],
-      correctIndex: 0,
-      explanation: `Careful parsing of given parameters and target requirements is the universal starting point for error-free problem solving in "${c1}".`,
-      difficulty: 'easy',
-    },
-    {
-      id: `${quizId}-q9`,
-      questionText: `How does NCERT recommend organizing formulas and principles of "${c2}" during initial revision?`,
-      options: [
-        `Creating a structured formula sheet highlighting definitions, conditions of validity, and standard SI units.`,
-        `Memorizing arbitrary short-tricks without writing down full equations.`,
-        d2,
-        `Relying entirely on calculator memory functions.`,
-      ],
-      correctIndex: 0,
-      explanation: `Structured formula compilations that include conditions of validity ensure students apply relations correctly in "${c2}".`,
-      difficulty: 'easy',
-    },
-    {
-      id: `${quizId}-q10`,
-      questionText: `What is the recommended method to check the basic plausibility of an answer in "${plan.title}"?`,
-      options: [
-        `Verifying standard dimensional units, realistic physical magnitude, and consistency with problem constraints.`,
-        `Assuming any positive number generated by computation must be correct.`,
-        d3,
-        `Checking if the answer matches a friend's calculation without re-verifying steps.`,
-      ],
-      correctIndex: 0,
-      explanation: `Plausibility checks (units, order of magnitude, boundary limits) are essential NCERT practices for avoiding calculation mistakes in "${plan.title}".`,
-      difficulty: 'easy',
-    },
-
-    // 🟡 MEDIUM QUESTIONS (11-20)
-    {
-      id: `${quizId}-q11`,
-      questionText: `In the study of "${plan.title}", how is "${c0}" applied according to NCERT?`,
-      options: [
-        `By developing clear conceptual understanding of ${c0} and applying it systematically to problem-solving.`,
-        `By treating ${c0} as an optional topic omitted from board examinations.`,
-        d2,
-        `By replacing formal definitions with intuitive shortcuts.`,
-      ],
-      correctIndex: 0,
-      explanation: `In NCERT Class ${classId} ${subjectName}, "${c0}" forms a core foundation of "${plan.title}", requiring rigorous conceptual clarity and disciplined application.`,
+      explanation: `The core concepts of "${plan.title}" are ${c0}, ${c1}, and ${c2}.`,
       difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q12`,
-      questionText: `Regarding "${c1}" in "${plan.title}", which of the following statements is conceptually accurate?`,
-      options: [
-        `It operates independently of any underlying physical laws or governing syllabus axioms.`,
-        d3,
-        `It connects core definitions with structured reasoning, diagrammatic representation, and textbook worked examples.`,
-        `It is strictly optional and not relevant to NCERT board assessments.`,
-      ],
-      correctIndex: 2,
-      explanation: `NCERT emphasizes that "${c1}" provides the critical bridge between foundational definitions and practical problem-solving in "${plan.title}".`,
-      difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q13`,
-      questionText: `When executing multi-step derivations in "${plan.title}", what represents the most sound mathematical / scientific procedure?`,
-      options: [
-        `Skipping intermediate steps and writing the final algebraic expression immediately.`,
-        `Writing the governing formula, substituting given values with appropriate units, and simplifying systematically.`,
-        d1,
-        `Guessing approximate orders of magnitude without formal verification.`,
-      ],
-      correctIndex: 1,
-      explanation: `Standard board marking schemes assign step-wise credit for formula citation, substitution with standard units, and systematic calculation.`,
-      difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q14`,
-      questionText: `How does "${c2}" relate to the earlier concepts (${c0} and ${c1}) in this chapter?`,
-      options: [
-        `It contradicts the foundational definitions established in earlier sections.`,
-        `It builds directly upon ${c0} and ${c1} to model more comprehensive applications and real-world problems.`,
-        d2,
-        `It represents an outdated historical method superseded in modern curricula.`,
-      ],
-      correctIndex: 1,
-      explanation: `Curriculum progression in "${plan.title}" links ${c0} and ${c1} into the synthesis of ${c2}, ensuring a continuous cognitive pathway.`,
-      difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q15`,
-      questionText: `In a standard 3-mark problem involving "${c0}" and "${c1}", what critical intermediate milestone must be justified?`,
-      options: [
-        `Stating the bridging equation and verifying that units remain consistent across transformations.`,
-        `Omitting algebraic simplifications to save exam space.`,
-        d3,
-        `Using approximate values for fundamental constants without specifying them.`,
-      ],
-      correctIndex: 0,
-      explanation: `Marking rubrics award specific marks for stating the intermediate relation linking "${c0}" with "${c1}" and demonstrating unit consistency.`,
-      difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q16`,
-      questionText: `Why does NCERT contrast worked examples with end-of-chapter exercises in "${plan.title}"?`,
-      options: [
-        `Worked examples illustrate the canonical execution sequence, preparing students to tackle non-routine variations independently.`,
-        `Exercises are designed to contradict the principles shown in worked examples.`,
-        d1,
-        `Exercises only test historical dates rather than conceptual derivations.`,
-      ],
-      correctIndex: 0,
-      explanation: `Worked examples provide pedagogical templates showing how core theorems in "${plan.title}" translate into structured numerical or algebraic solutions.`,
-      difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q17`,
-      questionText: `When interpreting graphical or quantitative trends in "${c1}", how should boundary behavior be analyzed?`,
-      options: [
-        `By evaluating slopes, intercepts, and rate changes at critical transition points.`,
-        `By assuming all trends remain strictly constant throughout.`,
-        d2,
-        `By ignoring extreme data points and plotting arbitrary lines.`,
-      ],
-      correctIndex: 0,
-      explanation: `Analyzing slopes, intercepts, and inflection points reveals the operational mechanics governing "${c1}".`,
-      difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q18`,
-      questionText: `In "${plan.title}", what distinguishes a fundamental governing law from an empirical approximation in "${c0}"?`,
-      options: [
-        `A fundamental law holds universally under stated conditions, whereas an approximation is valid only within narrow operational ranges.`,
-        `There is no scientific difference between fundamental laws and empirical approximations.`,
-        d3,
-        `Fundamental laws never require mathematical formulas.`,
-      ],
-      correctIndex: 0,
-      explanation: `NCERT emphasizes conceptual clarity by distinguishing exact governing laws from domain-limited approximations in "${c0}".`,
-      difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q19`,
-      questionText: `When solving problems involving two interdependent stages in "${c2}", what is the most common pitfall to avoid?`,
-      options: [
-        `Carrying premature rounding errors or unverified sign changes from the first stage into the second.`,
-        `Checking intermediate calculations twice.`,
-        d1,
-        `Stating standard definitions too explicitly.`,
-      ],
-      correctIndex: 0,
-      explanation: `Propagating intermediate rounding errors or sign errors across multi-stage problems causes significant mark deductions in "${c2}".`,
-      difficulty: 'medium',
-    },
-    {
-      id: `${quizId}-q20`,
-      questionText: `How are standard units and dimensional consistency rigorously checked when solving questions on "${plan.title}"?`,
-      options: [
-        `By converting all given quantities to base SI/standard units before substituting into governing equations.`,
-        `By ignoring units during calculation and adding arbitrary units at the end.`,
-        d2,
-        `By assuming that dimensional homogeneity is automatically guaranteed without verification.`,
-      ],
-      correctIndex: 0,
-      explanation: `Converting to standard base units before computation guarantees dimensional homogeneity and prevents order-of-magnitude errors in "${plan.title}".`,
-      difficulty: 'medium',
-    },
-
-    // 🔴 HARD QUESTIONS (21-30)
-    {
-      id: `${quizId}-q21`,
-      questionText: `When analyzing complex questions on "${c2}" in "${plan.title}", what is an essential NCERT principle to apply?`,
-      options: [
-        `Skipping intermediate working steps and writing down only the final conclusion.`,
-        `Verifying boundary conditions, maintaining standard units/definitions, and checking logical consistency.`,
-        `Assuming all variables remain invariant regardless of the physical or mathematical context.`,
-        d1,
-      ],
-      correctIndex: 1,
-      explanation: `Mastering "${c2}" requires careful adherence to NCERT guidelines: verifying units, stating assumptions, and confirming results against foundational definitions.`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q22`,
-      questionText: `Which of the following describes a high-frequency student misconception when solving problems in "${plan.title}"?`,
-      options: [
-        `Drawing labeled diagrams and explicitly checking dimensional homogeneity.`,
-        `Confusing domain restrictions or sign conventions, leading to extraneous or unphysical solutions.`,
-        `Validating boundary cases against known theoretical limits.`,
-        `Verifying that intermediate steps satisfy conservation laws or algebraic axioms.`,
-      ],
-      correctIndex: 1,
-      explanation: `Examiner reports indicate that overlooking sign conventions, domain restrictions, or unit conversions is the leading cause of mark loss in "${plan.title}".`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q23`,
-      questionText: `In an advanced NCERT Exemplar question involving both "${c0}" and "${c1}", what approach guarantees mathematical and scientific rigor?`,
-      options: [
-        `Assuming linear behavior without testing whether non-linear constraints apply.`,
-        `Expressing all interdependent quantities in terms of fundamental parameters and checking limiting boundary cases.`,
-        d3,
-        `Rounding intermediate numbers prematurely to single significant figures.`,
-      ],
-      correctIndex: 1,
-      explanation: `Exemplar problems require setting up exact parameterized relationships and confirming consistency at limiting boundary values.`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q24`,
-      questionText: `To achieve full marks on a 5-mark subjective question on "${plan.title}", what is the required presentation structure?`,
-      options: [
-        `Writing isolated numerical values without verbal explanations.`,
-        `Stating 'Given' and 'To Prove / Find', writing the standard governing relation, detailing each transition step, and concluding with a boxed result and correct unit.`,
-        d2,
-        `Providing an informal sketch without axis labels or definitions.`,
-      ],
-      correctIndex: 1,
-      explanation: `Board marking rubrics allocate distinct marks for: (1) statement of theorem/formula, (2) structured intermediate derivation, and (3) final conclusion with units.`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q25`,
-      questionText: `In a Higher Order Thinking Skills (HOTS) question on "${plan.title}", how should non-routine problem conditions be addressed?`,
-      options: [
-        `Deconstruct the problem into foundational first-principles of "${c0}", identify invariant properties, and build a tailored analytical model.`,
-        `Assume the question is flawed and reproduce a standard memorized derivation.`,
-        d1,
-        `Substitute trial numbers until an integer solution is guessed.`,
-      ],
-      correctIndex: 0,
-      explanation: `HOTS questions evaluate first-principles decomposition, requiring students to synthesize core principles of "${c0}" under novel conditions.`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q26`,
-      questionText: `Under what conditions do introductory simplified formulations in "${c0}" cease to be valid in "${plan.title}"?`,
-      options: [
-        `When system parameters approach asymptotic limits, boundary transitions, or non-linear operational regimes.`,
-        `Whenever input values are expressed as fractions or decimals.`,
-        d3,
-        `Only in computational laboratory simulations, never in theoretical problems.`,
-      ],
-      correctIndex: 0,
-      explanation: `Advanced problem-solving requires recognizing the operational boundaries where basic textbook approximations in "${c0}" give way to generalized principles.`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q27`,
-      questionText: `In evaluating Assertion-Reason questions for "${plan.title}", what rigorous verification protocol is mandatory?`,
-      options: [
-        `Evaluate Assertion and Reason independently for factual truth, and verify whether Reason provides the direct causal mechanism for Assertion.`,
-        `Assume both statements are true if they sound grammatically complex.`,
-        d2,
-        `Judge solely based on whether the conclusion matches a textbook worked example.`,
-      ],
-      correctIndex: 0,
-      explanation: `Board marking standards require independent factual verification followed by strict causal deduction between Assertion and Reason in "${plan.title}".`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q28`,
-      questionText: `When cross-synthesizing "${plan.title}" with adjacent units in Class ${classId} ${subjectName}, what preserves mathematical rigor?`,
-      options: [
-        `Identifying the invariant coupling variable that bridges both conceptual frameworks and verifying conservation laws across the interface.`,
-        `Discarding the principles of the earlier unit in favor of immediate numerical estimates.`,
-        d1,
-        `Setting all coupling constants equal to zero to eliminate complexity.`,
-      ],
-      correctIndex: 0,
-      explanation: `Cross-topic synthesis demands that coupling variables and conservation laws remain consistent across topical boundaries in "${plan.title}".`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q29`,
-      questionText: `How is uniqueness or optimality of a solution in "${c1}" formally established in advanced proofs?`,
-      options: [
-        `By demonstrating that any alternative assumption leads to a contradiction with foundational axioms (proof by contradiction).`,
-        `By testing two arbitrary positive integers and verifying that they yield the same result.`,
-        d3,
-        `By asserting uniqueness based on intuitive plausibility.`,
-      ],
-      correctIndex: 0,
-      explanation: `Rigorous mathematical and theoretical proofs in "${c1}" establish uniqueness by demonstrating that hypothetical alternative solutions violate core axioms.`,
-      difficulty: 'hard',
-    },
-    {
-      id: `${quizId}-q30`,
-      questionText: `In case-study based evaluative problems on "${plan.title}", which analytical capability is most stringently assessed?`,
-      options: [
-        `Extracting relevant parameters from realistic contextual descriptions, establishing governing equations, and interpreting results within real-world constraints.`,
-        `Rote reproduction of historical scientist biographies without numerical computation.`,
-        d2,
-        `Speed of writing prose paragraphs without mathematical symbols or derivations.`,
-      ],
-      correctIndex: 0,
-      explanation: `Case studies evaluate the student's ability to model real-world contextual scenarios into precise mathematical/scientific formulations in "${plan.title}".`,
-      difficulty: 'hard',
+      questionType: 'Competency',
+      keyConcept: c0,
     },
   ];
 
-  // Enrich all 30 generated questions with subject-specific 4-step solutions and key concepts
-  const enrichedQuestions = questions.map((q) => ({
+  // Pull real subject-matter & chapter-matched questions from the curated concept bank
+  const realSubjectQuestions = getQuestionsForChapterAndSubject(
+    classId,
+    subjectId,
+    plan.title,
+    plan.concepts,
+  ).map((q, idx) => ({
     ...q,
-    solutionSteps: generateStepByStepSolution(q, subjectName, plan.title, classId),
-    keyConcept: `${plan.title} • NCERT Benchmark`,
+    id: `${quizId}-real-${idx + 1}`,
+  }));
+
+  const combined = [...realSubjectQuestions, ...chapterAnchored];
+
+  // Ensure every difficulty tier ('easy', 'medium', 'hard') has at least 2 real questions when available
+  const enrichedQuestions = combined.map((q) => ({
+    ...q,
+    solutionSteps:
+      q.solutionSteps && q.solutionSteps.length > 0
+        ? q.solutionSteps
+        : generateStepByStepSolution(q, subjectName, plan.title, classId),
+    keyConcept: q.keyConcept || plan.title,
   }));
 
   return {
@@ -1837,7 +1490,7 @@ export function generatePlanQuiz(
     chapterTitle: plan.title,
     subjectName,
     classId,
-    description: `Comprehensive NCERT-aligned practice test for Class ${classId} ${subjectName}, Chapter ${chapterNumber} — ${plan.title}. Includes Easy, Medium, and Hard testing tiers with detailed step-by-step solutions and explanations.`,
+    description: `NCERT-aligned practice quiz for Class ${classId} ${subjectName}, Chapter ${chapterNumber} — ${plan.title}.`,
     passingScore: 60,
     questions: enrichedQuestions,
   };
@@ -1992,420 +1645,36 @@ export function generateStepByStepSolution(
 }
 
 /**
- * Ensures that any Quiz has at least 10 Easy, 10 Medium, and 10 Hard questions.
- * If any tier has fewer than 10, it supplements high-quality curriculum-aligned questions.
- * Always enriches 100% of questions with full step-by-step solutions and key concept badges.
+ * Enriches every quiz question with deterministic option shuffling, step-by-step solutions,
+ * inferred questionType, and keyConcept badges — without padding quizzes with generic meta-filler.
  */
 export function ensureTenQuestionsPerTier(quiz: Quiz): Quiz {
-  const easy = quiz.questions.filter((q) => q.difficulty === 'easy');
-  const medium = quiz.questions.filter((q) => q.difficulty === 'medium');
-  const hard = quiz.questions.filter((q) => q.difficulty === 'hard');
-
   const subjectName = quiz.subjectName || 'Subject';
   const chapterTitle = quiz.chapterTitle || 'Chapter';
-  const quizId = quiz.id;
-
   const resultQuestions: QuizQuestion[] = [...quiz.questions];
 
-  const createSupplemental = (
-    difficulty: 'easy' | 'medium' | 'hard',
-    index: number
-  ): QuizQuestion => {
-    const qId = `${quizId}-${difficulty}-ext-${index}`;
-    if (difficulty === 'easy') {
-      const easyTemplates = [
-        {
-          q: `Which foundational textbook principle is essential for understanding "${chapterTitle}" in Class ${quiz.classId} ${subjectName}?`,
-          opts: [
-            `Mastering core definitions, notations, and operational conditions introduced in the opening section.`,
-            `Memorizing arbitrary formulas without checking applicability conditions.`,
-            `Skipping introductory proofs and working directly on advanced competitive problems.`,
-            `Ignoring standard units and dimensional consistency.`,
-          ],
-          corr: 0,
-          exp: `NCERT emphasizes that a strong conceptual foundation in ${chapterTitle} begins with precise mastery of foundational definitions and terminology.`,
-        },
-        {
-          q: `In the study of "${chapterTitle}", why does NCERT emphasize reviewing the chapter summary ("What you have studied")?`,
-          opts: [
-            `To replace thorough reading of the textbook exercises.`,
-            `To consolidate key formulas, theorems, and definitions into an integrated mental model.`,
-            `Because board exam questions are only framed from summary bullet points.`,
-            `To avoid drawing labeled diagrams.`,
-          ],
-          corr: 1,
-          exp: `The chapter summary condenses essential governing rules, notation standards, and theorems for ${chapterTitle}.`,
-        },
-        {
-          q: `When presenting solutions in "${chapterTitle}" for board assessments, what is considered essential?`,
-          opts: [
-            `Writing down direct answers without showing intermediary calculations or steps.`,
-            `Clear labeling of given data, formula citation, step-by-step working, and boxing the final answer with units.`,
-            `Using informal shorthand notation not recognized in standard textbooks.`,
-            `Omitting axis titles or labels in geometric/graphical representations.`,
-          ],
-          corr: 1,
-          exp: `CBSE marking rubrics award step-wise marks for stating given values, formula citation, calculations, and units in ${chapterTitle}.`,
-        },
-        {
-          q: `Which of the following is true regarding basic definitions in "${chapterTitle}"?`,
-          opts: [
-            `They apply universally across all real cases without domain constraints.`,
-            `They establish explicit domain restrictions and operational conditions that must be verified before computation.`,
-            `They can be redefined arbitrarily depending on numerical convenience.`,
-            `They are purely historical and not used in modern problem-solving.`,
-          ],
-          corr: 1,
-          exp: `Rigorous mathematical and scientific study in ${chapterTitle} requires strict adherence to domain boundaries and standard definitions.`,
-        },
-        {
-          q: `How should a student approach textbook diagrams and graphical representations in "${chapterTitle}"?`,
-          opts: [
-            `Sketch rough unmeasured drawings without labels or directional arrows.`,
-            `Draw neat, proportionately accurate diagrams with clear labels and standard symbols according to NCERT guidelines.`,
-            `Omit diagrams entirely unless specifically requested in 5-mark questions.`,
-            `Use non-standard color conventions prohibited in examinations.`,
-          ],
-          corr: 1,
-          exp: `Accurate diagrams with standard NCERT labels and symbols are essential for conceptual clarity and scoring in ${chapterTitle}.`,
-        },
-        {
-          q: `What is the role of worked examples provided throughout the text in "${chapterTitle}"?`,
-          opts: [
-            `They demonstrate the standard analytical sequence and formal presentation style expected in examinations.`,
-            `They are optional reading that should be skipped in favor of external guides.`,
-            `They only cover theoretical proofs and avoid practical problem-solving.`,
-            `They present alternative unverified methods not accepted in board marking.`,
-          ],
-          corr: 0,
-          exp: `NCERT worked examples provide the authoritative benchmark for problem-solving methodology and presentation in ${chapterTitle}.`,
-        },
-        {
-          q: `In "${chapterTitle}", which practice prevents common calculation mistakes during revision?`,
-          opts: [
-            `Verifying answers by working backwards or checking boundary cases where applicable.`,
-            `Writing rough calculations in the final presentation area without structuring.`,
-            `Rounding off intermediate decimal numbers prematurely.`,
-            `Skipping algebraic verification steps to save time.`,
-          ],
-          corr: 0,
-          exp: `Cross-checking intermediate steps and verifying answers against physical or mathematical boundary constraints minimizes error in ${chapterTitle}.`,
-        },
-        {
-          q: `Before attempting complex problems in "${chapterTitle}", what prerequisite check is recommended?`,
-          opts: [
-            `Ensuring complete fluency with foundational algebraic, arithmetic, or scientific rules from earlier chapters.`,
-            `Memorizing solutions to all exemplar problems verbatim.`,
-            `Skipping standard definitions and relying on trial-and-error.`,
-            `Assuming all constants equal unity regardless of problem statements.`,
-          ],
-          corr: 0,
-          exp: `Success in ${chapterTitle} relies heavily on prerequisites from foundational chapters being thoroughly understood.`,
-        },
-        {
-          q: `Which statement accurately reflects the nature of fundamental laws studied in "${chapterTitle}"?`,
-          opts: [
-            `They hold consistently under defined conditions and form the basis for multi-step derivations.`,
-            `They are transient rules that change from one exercise to another.`,
-            `They cannot be verified experimentally or analytically.`,
-            `They apply only to integer values.`,
-          ],
-          corr: 0,
-          exp: `Fundamental laws and theorems in ${chapterTitle} provide invariant, verifiable principles governing the subject.`,
-        },
-        {
-          q: `What is the primary benefit of solving sequential NCERT exercises in "${chapterTitle}"?`,
-          opts: [
-            `Developing progressive problem-solving confidence from direct conceptual checks to comprehensive multi-step problems.`,
-            `Learning how to spot typographical errors in textbooks.`,
-            `Memorizing multiple choice answer keys without understanding concepts.`,
-            `Avoiding subjective written practice.`,
-          ],
-          corr: 0,
-          exp: `The NCERT exercise sequence is pedagogically structured to guide learners from basic recall to deep conceptual application in ${chapterTitle}.`,
-        },
-      ];
-      const template = easyTemplates[(index - 1) % easyTemplates.length];
-      return {
-        id: qId,
-        questionText: template.q,
-        options: template.opts,
-        correctIndex: template.corr,
-        explanation: template.exp,
-        difficulty: 'easy',
-      };
-    } else if (difficulty === 'medium') {
-      const mediumTemplates = [
-        {
-          q: `When applying multi-step problem-solving methods to "${chapterTitle}", which strategy is recommended by NCERT?`,
-          opts: [
-            `Breaking the problem into distinct analytical phases: identify given parameters, state governing equations, compute intermediate variables, and determine final results.`,
-            `Combining all operations into a single unverified step without intermediate writing.`,
-            `Guessing numerical values based on typical textbook answers.`,
-            `Ignoring constraints specified in the problem statement.`,
-          ],
-          corr: 0,
-          exp: `Structured multi-phase problem solving ensures full step-credit and avoids algebraic oversights in ${chapterTitle}.`,
-        },
-        {
-          q: `In "${chapterTitle}", how are relationships between interdependent variables most reliably analyzed?`,
-          opts: [
-            `By isolating the dependent variable and evaluating variation as each independent parameter changes under standard conditions.`,
-            `By assuming all variables change at constant linear rates regardless of governing formulas.`,
-            `By ignoring units and treating all quantities as dimensionless scalars.`,
-            `By relying purely on intuition without writing algebraic expressions.`,
-          ],
-          corr: 0,
-          exp: `Systematic parametric analysis reveals exact dependencies and rates of change in ${chapterTitle}.`,
-        },
-        {
-          q: `What distinguishes a rigorous derivation from an informal plausibility argument in "${chapterTitle}"?`,
-          opts: [
-            `A derivation establishes each step using stated axioms, theorems, and definitions without skipping intermediate algebraic transformations.`,
-            `A derivation is simply longer and uses more Greek symbols.`,
-            `A derivation avoids mentioning assumptions or domain restrictions.`,
-            `There is no practical difference between them in board examinations.`,
-          ],
-          corr: 0,
-          exp: `Rigorous derivations in ${chapterTitle} demand step-wise justification rooted in established principles.`,
-        },
-        {
-          q: `When interpreting graphical representations associated with "${chapterTitle}", what critical feature must be examined?`,
-          opts: [
-            `Slope, axis intercepts, curvature, and the physical/mathematical meaning of the area under the curve.`,
-            `Only the aesthetic symmetry of the plotted line.`,
-            `Whether the line passes through the origin regardless of the governing formula.`,
-            `The physical size of the graph paper used.`,
-          ],
-          corr: 0,
-          exp: `Graphs in ${chapterTitle} encode crucial quantitative relationships through their slopes, intercepts, and enclosed areas.`,
-        },
-        {
-          q: `How does NCERT recommend verifying that a solution in "${chapterTitle}" is physically or mathematically valid?`,
-          opts: [
-            `Checking the solution against initial boundary constraints, dimensional consistency, and reasonable real-world magnitudes.`,
-            `Confirming whether the answer is an integer.`,
-            `Assuming that any positive number obtained from calculation must be correct.`,
-            `Checking if the number matches an example in another chapter.`,
-          ],
-          corr: 0,
-          exp: `Validation in ${chapterTitle} requires confirming dimensional units, domain boundaries, and physical reality.`,
-        },
-        {
-          q: `In two-step problems in "${chapterTitle}", what represents the most common source of student error?`,
-          opts: [
-            `Using the output of the first stage with incorrect units or sign conventions in the second stage.`,
-            `Writing down too many detailed explanatory steps.`,
-            `Stating standard definitions too clearly.`,
-            `Verifying calculations twice.`,
-          ],
-          corr: 0,
-          exp: `Carrying unverified intermediate quantities across calculation stages frequently compounds errors in ${chapterTitle}.`,
-        },
-        {
-          q: `Why does NCERT emphasize contrasting different sub-types of problems within "${chapterTitle}"?`,
-          opts: [
-            `To help students identify subtle distinguishing features and select the most appropriate method rather than applying a single formula blindly.`,
-            `To increase the memorization workload on students.`,
-            `To demonstrate that standard textbook formulas frequently fail.`,
-            `Because board examinations never repeat identical problem archetypes.`,
-          ],
-          corr: 0,
-          exp: `Comparative problem analysis builds pattern-recognition skills and deepens conceptual discernment in ${chapterTitle}.`,
-        },
-        {
-          q: `When dealing with ratios or proportional quantities in "${chapterTitle}", what must be strictly observed?`,
-          opts: [
-            `Ensuring both quantities are expressed in identical base units before forming the ratio.`,
-            `Assuming ratios always carry the physical units of the numerator.`,
-            `Multiplying the ratio by arbitrary scale factors without justification.`,
-            `Treating direct and inverse proportionality as interchangeable.`,
-          ],
-          corr: 0,
-          exp: `Consistent units are mandatory when computing ratios and rates of change in ${chapterTitle}.`,
-        },
-        {
-          q: `In standard NCERT 3-mark questions on "${chapterTitle}", what earns maximum marks?`,
-          opts: [
-            `A clear initial formulation, explicit intermediate steps showing algebraic manipulation, and a boxed final answer with correct units.`,
-            `Writing only the numerical answer without supporting work.`,
-            `Providing lengthy historical background on the discovering scientist or mathematician.`,
-            `Drawing decorative borders around the page.`,
-          ],
-          corr: 0,
-          exp: `Examiners reward clean, logical reasoning and structured step-wise execution in ${chapterTitle}.`,
-        },
-        {
-          q: `How should conflicting or overlapping conditions be handled in multi-part problems in "${chapterTitle}"?`,
-          opts: [
-            `Evaluate the intersection of all conditions to find the common valid solution set.`,
-            `Ignore the second condition and solve only for the first.`,
-            `Take the average of the results obtained from each condition.`,
-            `Conclude that no solution exists without formal verification.`,
-          ],
-          corr: 0,
-          exp: `Simultaneous constraints in ${chapterTitle} require identifying the intersection of individual domain validity regions.`,
-        },
-      ];
-      const template = mediumTemplates[(index - 1) % mediumTemplates.length];
-      return {
-        id: qId,
-        questionText: template.q,
-        options: template.opts,
-        correctIndex: template.corr,
-        explanation: template.exp,
-        difficulty: 'medium',
-      };
-    } else {
-      const hardTemplates = [
-        {
-          q: `In advanced NCERT Exemplar problems on "${chapterTitle}", what distinguishes top-tier solutions from average attempts?`,
-          opts: [
-            `Analyzing limiting boundary conditions, proving that solutions satisfy both necessary and sufficient conditions, and handling non-trivial edge cases.`,
-            `Writing lengthy essays with excessive decorative text.`,
-            `Relying on empirical trial-and-error rather than formal algebraic reasoning.`,
-            `Assuming all non-linear relationships can be simplified to linear approximations.`,
-          ],
-          corr: 0,
-          exp: `Exemplar problems in ${chapterTitle} test rigorous analytical depth, boundary testing, and logical completeness.`,
-        },
-        {
-          q: `Which of the following represents a high-frequency trap in Higher Order Thinking Skills (HOTS) questions for "${chapterTitle}"?`,
-          opts: [
-            `Failing to identify hidden constraints or domain boundaries that discard apparent solutions as extraneous.`,
-            `Writing down formal definitions at the beginning of the answer.`,
-            `Using standard SI units throughout intermediate calculations.`,
-            `Verifying answers against known limiting cases.`,
-          ],
-          corr: 0,
-          exp: `HOTS questions frequently embed subtle domain constraints that invalidate superficial solutions in ${chapterTitle}.`,
-        },
-        {
-          q: `When a multi-concept question synthesizes "${chapterTitle}" with another syllabus unit, what is the critical step?`,
-          opts: [
-            `Identifying the shared coupling variable that bridges both conceptual frameworks and verifying conservation/invariance principles across the transition.`,
-            `Treating the two concepts as completely independent and solving them in isolation.`,
-            `Discarding all formulas from the earlier unit in favor of the current chapter.`,
-            `Approximating all parameters to zero.`,
-          ],
-          corr: 0,
-          exp: `Interdisciplinary and cross-chapter synthesis in ${chapterTitle} relies on correctly identifying the invariant linking parameter.`,
-        },
-        {
-          q: `In a 5-mark board question on "${chapterTitle}", an examiner report noted that many students lost marks due to:`,
-          opts: [
-            `Omitting formal justification for steps taken between the initial equation and the final simplification.`,
-            `Stating governing theorems too accurately.`,
-            `Including too many labeled diagrams.`,
-            `Writing answers in neat sequential paragraphs.`,
-          ],
-          corr: 0,
-          exp: `Examiner reports consistently highlight unstated assumptions and omitted justifications as the primary cause of mark deduction in ${chapterTitle}.`,
-        },
-        {
-          q: `Under what conditions do simplified elementary formulas in "${chapterTitle}" break down, requiring generalized treatments?`,
-          opts: [
-            `When parameters approach asymptotic limits, boundary thresholds, or extreme non-linear operational regimes.`,
-            `Whenever numerical values are fractional rather than integers.`,
-            `In all problems originating from NCERT exemplar books.`,
-            `Only in practical laboratory experiments, never in theoretical problems.`,
-          ],
-          corr: 0,
-          exp: `Elementary textbook approximations hold strictly within designated linear or boundary regimes; advanced problems in ${chapterTitle} test behavior at the limits.`,
-        },
-        {
-          q: `When evaluating Assertion-Reason questions in "${chapterTitle}", what rigorous protocol must be applied?`,
-          opts: [
-            `Evaluate Assertion (A) for truth independently, evaluate Reason (R) for truth independently, and then verify whether (R) provides the direct causal explanation for (A).`,
-            `Assume both statements are true if they sound scientifically plausible.`,
-            `Select 'Both A and R are false' whenever the topic seems difficult.`,
-            `Ignore the reasoning and judge solely based on the truth of the assertion.`,
-          ],
-          corr: 0,
-          exp: `Assertion-Reason questions require independent truth evaluation followed by causal deduction verification in ${chapterTitle}.`,
-        },
-        {
-          q: `In complex derivations in "${chapterTitle}", how should multiple interdependent variables be handled?`,
-          opts: [
-            `Express all interdependent variables in terms of a single fundamental parameter before differentiating, integrating, or evaluating limits.`,
-            `Treat all variables as independent constants to simplify arithmetic.`,
-            `Substitute arbitrary numerical integers instead of algebraic variables.`,
-            `Eliminate variables at random until only one remains.`,
-          ],
-          corr: 0,
-          exp: `Parameterization reduces multi-variable complexity into a single tractable analytical path in ${chapterTitle}.`,
-        },
-        {
-          q: `What is the most sound approach when solving a non-routine problem in "${chapterTitle}" that does not match standard textbook templates?`,
-          opts: [
-            `Decompose the problem into first-principles: identify governing conservation laws, draw a schematic, set up boundary equations, and solve systematically.`,
-            `Abandon standard definitions and guess the likely multiple-choice answer.`,
-            `Assume that the problem contains a printing error and write an unrelated derivation.`,
-            `Apply the formula from the most recent worked example regardless of relevance.`,
-          ],
-          corr: 0,
-          exp: `First-principles reasoning enables students to navigate novel and non-standard problem formulations in ${chapterTitle}.`,
-        },
-        {
-          q: `How can one formally prove that a proposed solution in "${chapterTitle}" is unique?`,
-          opts: [
-            `Assume the existence of two distinct solutions and demonstrate through logical deduction that they must be identical (proof by contradiction).`,
-            `Check that the solution works for two different numerical values.`,
-            `State that the solution is unique without mathematical justification.`,
-            `Show that the formula produces a positive number.`,
-          ],
-          corr: 0,
-          exp: `Uniqueness proofs in ${chapterTitle} rely on assuming multiplicity and deducing that any alternative candidate collapses into the original solution.`,
-        },
-        {
-          q: `In case-study based analytical questions on "${chapterTitle}", what skill is being primarily evaluated?`,
-          opts: [
-            `Extracting relevant physical/mathematical parameters from contextual prose, translating real-world conditions into mathematical equations, and interpreting results meaningfully.`,
-            `Rote memorization of chapter historical milestones.`,
-            `Speed of writing prose paragraphs without mathematical symbols.`,
-            `Ability to guess answers without reading the background passage.`,
-          ],
-          corr: 0,
-          exp: `Case-study assessments in ${chapterTitle} measure mathematical modeling and real-world application of textbook concepts.`,
-        },
-      ];
-      const template = hardTemplates[(index - 1) % hardTemplates.length];
-      return {
-        id: qId,
-        questionText: template.q,
-        options: template.opts,
-        correctIndex: template.corr,
-        explanation: template.exp,
-        difficulty: 'hard',
-      };
-    }
-  };
-
-  const currentEasyCount = easy.length;
-  for (let i = currentEasyCount + 1; i <= 10; i++) {
-    resultQuestions.push(createSupplemental('easy', i));
-  }
-
-  const currentMedCount = medium.length;
-  for (let i = currentMedCount + 1; i <= 10; i++) {
-    resultQuestions.push(createSupplemental('medium', i));
-  }
-
-  const currentHardCount = hard.length;
-  for (let i = currentHardCount + 1; i <= 10; i++) {
-    resultQuestions.push(createSupplemental('hard', i));
-  }
-
-  // Guarantee solutionSteps and keyConcept are populated on EVERY question
-  const enrichedQuestions = resultQuestions.map((q) => {
+  // Guarantee solutionSteps and keyConcept are populated on EVERY question,
+  // and shuffle non-canonical options deterministically to remove Option-A bias
+  const enrichedQuestions = resultQuestions.map((origQ) => {
+    const q = shuffleQuestionOptions(origQ);
     const steps =
       q.solutionSteps && q.solutionSteps.length > 0
         ? q.solutionSteps
         : generateStepByStepSolution(q, subjectName, chapterTitle, quiz.classId);
     const concept =
       q.keyConcept || `${chapterTitle} • NCERT Concept & Core Rule`;
+    const inferredType =
+      q.questionType ||
+      (q.questionText.toLowerCase().includes('assertion')
+        ? 'Assertion-Reasoning'
+        : q.questionText.toLowerCase().includes('case-study')
+        ? 'Case-Study'
+        : q.difficulty === 'hard'
+        ? 'Competency'
+        : 'MCQ');
     return {
       ...q,
+      questionType: inferredType,
       solutionSteps: steps,
       keyConcept: concept,
     };

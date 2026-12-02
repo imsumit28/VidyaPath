@@ -1,6 +1,8 @@
 import type { ClassInfo, Subject, ClassId } from '../types';
 import { expandCurriculum } from './curriculumExpansion';
 import { getPhysicsWallahVideo } from './physicsWallahVideos';
+import { getSubjectBooks } from './subjectBooksData';
+import { getSyllabusMetadata } from './syllabusRegistry';
 
 export const CLASSES_LIST: ClassInfo[] = [
   {
@@ -1892,11 +1894,18 @@ for (const grade of ['8', '9', '10', '11', '12'] as const) {
   const subjects = CURRICULUM_DATA[grade];
   if (subjects) {
     for (const sub of subjects) {
+      sub.books = getSubjectBooks(grade, sub.id);
+      sub.syllabus = getSyllabusMetadata(grade);
       for (const ch of sub.chapters) {
-        // Class 10 maths chapter links are explicitly assigned by expandCurriculum.
-        // Keep those exact URLs for every topic in each chapter.
-        if (grade === '10' && sub.id === 'mathematics') continue;
         ch.topics = ch.topics.map((t) => {
+          // Keep authored Class 10 Maths video mappings, but replace the known
+          // placeholder wherever it survived the curriculum expansion.
+          if (
+            grade === '10' &&
+            sub.id === 'mathematics' &&
+            !t.videoUrl?.includes('dQw4w9WgXcQ') &&
+            t.videoEmbedId !== 'dQw4w9WgXcQ'
+          ) return t;
           const pwVideo = getPhysicsWallahVideo(grade, sub.id, ch.title || t.title);
           return {
             ...t,

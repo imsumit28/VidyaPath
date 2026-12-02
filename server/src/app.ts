@@ -1,7 +1,14 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import cors from 'cors';
 import apiRouter from './routes/index.js';
 import { errorHandler } from './middleware/errorHandler.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const CLIENT_DIST_DIR = path.resolve(__dirname, '../../../client/dist');
 
 export const createApp = () => {
   const app = express();
@@ -37,6 +44,15 @@ export const createApp = () => {
       error: `API route not found: ${req.method} ${req.originalUrl}`,
     });
   });
+
+  // Serve built client bundle in production when available
+  const clientIndexHtml = path.join(CLIENT_DIST_DIR, 'index.html');
+  if (fs.existsSync(clientIndexHtml)) {
+    app.use(express.static(CLIENT_DIST_DIR));
+    app.get(/^(?!\/api).*/, (_req, res) => {
+      res.sendFile(clientIndexHtml);
+    });
+  }
 
   // Centralized error handler
   app.use(errorHandler);

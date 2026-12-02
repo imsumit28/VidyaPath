@@ -4,6 +4,7 @@ import logoImg from '../../assets/logo.png';
 interface VidyaPathLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showWordmark?: boolean;
+  hideTaglineOnMobile?: boolean;
   variant?: 'light' | 'dark';
   className?: string;
 }
@@ -11,6 +12,7 @@ interface VidyaPathLogoProps {
 export const VidyaPathLogo: React.FC<VidyaPathLogoProps> = ({
   size = 'md',
   showWordmark = true,
+  hideTaglineOnMobile = false,
   variant = 'dark',
   className = '',
 }) => {
@@ -39,7 +41,7 @@ export const VidyaPathLogo: React.FC<VidyaPathLogoProps> = ({
     <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
       {/* Official VidyaPath Logo Image */}
       <div
-        className={`relative ${iconDimensions[size]} shrink-0 flex items-center justify-center overflow-hidden bg-white shadow-2xs border border-blue-200/80 p-0.5 transition-transform hover:scale-105`}
+        className={`relative ${iconDimensions[size]} shrink-0 flex items-center justify-center overflow-hidden bg-white shadow-2xs border border-blue-500/30 p-0.5 transition-transform hover:scale-105`}
       >
         <img
           src={logoImg}
@@ -54,11 +56,11 @@ export const VidyaPathLogo: React.FC<VidyaPathLogoProps> = ({
           <div className="flex items-center">
             <span
               className={`font-extrabold tracking-tight font-sans ${textSizes[size]} ${
-                variant === 'dark' ? 'text-slate-900' : 'text-white'
+                variant === 'dark' ? 'text-white' : 'text-white'
               }`}
             >
               Vidya
-              <span className={variant === 'dark' ? 'text-blue-600' : 'text-blue-400'}>
+              <span className={variant === 'dark' ? 'text-blue-400' : 'text-blue-400'}>
                 Path
               </span>
             </span>
@@ -66,7 +68,9 @@ export const VidyaPathLogo: React.FC<VidyaPathLogoProps> = ({
 
           <span
             className={`font-medium tracking-tight mt-1 ${taglineSizes[size]} ${
-              variant === 'dark' ? 'text-slate-500' : 'text-blue-200'
+              hideTaglineOnMobile ? 'hidden sm:block' : ''
+            } ${
+              variant === 'dark' ? 'text-neutral-400' : 'text-blue-300'
             }`}
           >
             Learn Step by Step. Grow Every Day.

@@ -37,14 +37,14 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   return (
     <div className="w-full">
       {showLabel && (
-        <div className="flex justify-between items-center text-xs mb-1.5 font-medium text-slate-600">
+        <div className="flex justify-between items-center text-xs mb-1.5 font-medium text-neutral-300">
           <span>
             {completed} of {total} completed
           </span>
-          <span className="font-bold text-slate-800">{clampedPercent}%</span>
+          <span className="font-bold text-neutral-100">{clampedPercent}%</span>
         </div>
       )}
-      <div className={`w-full bg-slate-100 rounded-full overflow-hidden ${heightClasses[size]}`}>
+      <div className={`w-full bg-neutral-800 rounded-full overflow-hidden ${heightClasses[size]}`}>
         <div
           className={`${barColors[colorTheme]} h-full rounded-full transition-all duration-500 ease-out`}
           style={{ width: `${clampedPercent}%` }}

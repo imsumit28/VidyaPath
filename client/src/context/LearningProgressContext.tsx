@@ -1,67 +1,37 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { ReactNode } from 'react';
-import type { ClassId, RecentlyViewedItem, QuizScoreRecord, FeedbackSubmission } from '../types';
+import type { ClassId, RecentlyViewedItem, QuizScoreRecord, FeedbackSubmission, RecommendationFeedbackRecord, QuizQuestion, SpacedReviewItem, StudyPlanSettings, StudyStreak } from '../types';
 import { safeGetItem, safeSetItem, safeRemoveItem } from '../utils/localStorage';
 import { CURRICULUM_DATA } from '../data/curriculumData';
 import { api } from '../services/api';
-
-interface ProgressStats {
-  completed: number;
-  total: number;
-  percentage: number;
-}
-
-interface LearningProgressContextType {
-  isLoggedIn: boolean;
-  loginStudent: (name: string, classId: ClassId) => void;
-  logoutStudent: () => void;
-  completedTopicIds: Set<string>;
-  toggleTopicCompletion: (topicId: string) => boolean;
-  isTopicCompleted: (topicId: string) => boolean;
-  markTopicComplete: (topicId: string) => void;
-  markTopicIncomplete: (topicId: string) => void;
-  recentlyViewed: RecentlyViewedItem[];
-  recordTopicVisit: (item: RecentlyViewedItem) => void;
-  quizScores: Record<string, QuizScoreRecord>;
-  saveQuizScore: (quizId: string, score: number, total: number) => void;
-  selectedClass: ClassId;
-  setSelectedClass: (classId: ClassId) => void;
-  studentName: string;
-  setStudentName: (name: string) => void;
-  getChapterProgress: (chapterId: string) => ProgressStats;
-  getSubjectProgress: (subjectId: string, classId: ClassId) => ProgressStats;
-  getClassProgress: (classId: ClassId) => ProgressStats;
-  getOverallStats: () => {
-    totalCompletedTopics: number;
-    totalAvailableTopics: number;
-    completionPercentage: number;
-    completedChaptersCount: number;
-    totalChaptersCount: number;
-    quizzesAttemptedCount: number;
-    averageQuizScore: number;
-  };
-  feedbackList: FeedbackSubmission[];
-  addFeedback: (submission: Omit<FeedbackSubmission, 'id' | 'submittedAt'>) => void;
-  resetAllProgress: () => void;
-  loadSupervisorDemoProfile: () => void;
-}
+import { LearningProgressContext, type ProgressStats } from './useLearningProgress';
+import {
+  EMPTY_STUDY_STREAK,
+  applyStudyActivity,
+  getEffectiveStreak,
+  getLocalDateKey,
+} from '../utils/studyStreak';
 
 const STORAGE_KEYS = {
   COMPLETED_TOPICS: 'vidyapath_completed_topics_v2',
   RECENTLY_VIEWED: 'vidyapath_recently_viewed_v2',
   QUIZ_SCORES: 'vidyapath_quiz_scores_v2',
+  RECOMMENDATION_FEEDBACK: 'vidyapath_recommendation_feedback_v1',
+  REVIEW_ITEMS: 'vidyapath_review_items_v1',
+  STUDY_PLAN: 'vidyapath_study_plan_v1',
+  STUDY_STREAK: 'vidyapath_study_streak_v1',
+  WELCOMED_USERS: 'vidyapath_welcomed_users_v1',
   SELECTED_CLASS: 'vidyapath_selected_class_v2',
   STUDENT_NAME: 'vidyapath_student_name_v2',
   FEEDBACK: 'vidyapath_feedback_submissions_v2',
   IS_LOGGED_IN: 'vidyapath_is_logged_in_v2',
+  BACKEND_USER_ID: 'vidyapath_backend_user_id_v1',
 };
 
-const LearningProgressContext = createContext<LearningProgressContextType | undefined>(undefined);
-
 export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [isLoggedIn, setIsLoggedInState] = useState<boolean>(() =>
-    safeGetItem<boolean>(STORAGE_KEYS.IS_LOGGED_IN, false)
-  );
+  const [isLoggedIn, setIsLoggedInState] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [backendUserId, setBackendUserId] = useState(() => safeGetItem<string>(STORAGE_KEYS.BACKEND_USER_ID, ''));
   const [completedTopicArray, setCompletedTopicArray] = useState<string[]>(() =>
     safeGetItem<string[]>(STORAGE_KEYS.COMPLETED_TOPICS, [])
   );
@@ -71,6 +41,20 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
   const [quizScores, setQuizScores] = useState<Record<string, QuizScoreRecord>>(() =>
     safeGetItem<Record<string, QuizScoreRecord>>(STORAGE_KEYS.QUIZ_SCORES, {})
   );
+  const [recommendationFeedback, setRecommendationFeedback] = useState<Record<string, RecommendationFeedbackRecord>>(() =>
+    safeGetItem<Record<string, RecommendationFeedbackRecord>>(STORAGE_KEYS.RECOMMENDATION_FEEDBACK, {})
+  );
+  const [reviewItems, setReviewItems] = useState<Record<string, SpacedReviewItem>>(() =>
+    safeGetItem<Record<string, SpacedReviewItem>>(STORAGE_KEYS.REVIEW_ITEMS, {})
+  );
+  const [studyPlan, setStudyPlan] = useState<StudyPlanSettings>(() =>
+    safeGetItem<StudyPlanSettings>(STORAGE_KEYS.STUDY_PLAN, { examDate: '', dailyMinutes: 60 })
+  );
+  const [studyStreak, setStudyStreak] = useState<StudyStreak>(() =>
+    safeGetItem<StudyStreak>(STORAGE_KEYS.STUDY_STREAK, EMPTY_STUDY_STREAK)
+  );
+  const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const [todayKey] = useState(() => getLocalDateKey());
   const [selectedClass, setSelectedClassState] = useState<ClassId>(() =>
     safeGetItem<ClassId>(STORAGE_KEYS.SELECTED_CLASS, '10')
   );
@@ -119,6 +103,22 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
   }, [quizScores]);
 
   useEffect(() => {
+    safeSetItem(STORAGE_KEYS.RECOMMENDATION_FEEDBACK, recommendationFeedback);
+  }, [recommendationFeedback]);
+
+  useEffect(() => {
+    safeSetItem(STORAGE_KEYS.REVIEW_ITEMS, reviewItems);
+  }, [reviewItems]);
+
+  useEffect(() => {
+    safeSetItem(STORAGE_KEYS.STUDY_PLAN, studyPlan);
+  }, [studyPlan]);
+
+  useEffect(() => {
+    safeSetItem(STORAGE_KEYS.STUDY_STREAK, studyStreak);
+  }, [studyStreak]);
+
+  useEffect(() => {
     safeSetItem(STORAGE_KEYS.SELECTED_CLASS, selectedClass);
   }, [selectedClass]);
 
@@ -134,39 +134,239 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
     safeSetItem(STORAGE_KEYS.IS_LOGGED_IN, isLoggedIn);
   }, [isLoggedIn]);
 
-  const loginStudent = (name: string, classId: ClassId) => {
-    const clean = name.trim() || 'Aarav Sharma';
-    setStudentNameState(clean);
-    setSelectedClassState(classId);
+  const hydratedUserRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.auth.getMe().then((profile) => {
+      if (cancelled) return;
+      if (profile?.id) {
+        const storedUserId = safeGetItem<string>(STORAGE_KEYS.BACKEND_USER_ID, '');
+        if (storedUserId !== profile.id) {
+          setCompletedTopicArray([]);
+          setRecentlyViewed([]);
+          setQuizScores({});
+          setRecommendationFeedback({});
+          setReviewItems({});
+          setStudyPlan({ examDate: '', dailyMinutes: 60 });
+        }
+        setBackendUserId(profile.id);
+        setStudentNameState(profile.name);
+        setSelectedClassState(profile.classLevel as ClassId);
+        setIsLoggedInState(true);
+      } else {
+        setBackendUserId('');
+        setIsLoggedInState(false);
+      }
+    }).finally(() => {
+      if (!cancelled) setAuthLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    safeSetItem(STORAGE_KEYS.BACKEND_USER_ID, backendUserId);
+  }, [backendUserId]);
+
+  // Hydrate progress from Express backend when logged in (merges cleanly with localStorage)
+  useEffect(() => {
+    if (!isLoggedIn || !backendUserId) return;
+    let cancelled = false;
+
+    api.progress
+      .getProgress(backendUserId)
+      .then((remote) => {
+        if (cancelled) return;
+        hydratedUserRef.current = backendUserId;
+        if (!remote) return;
+
+        if (Array.isArray(remote.completedTopics) && remote.completedTopics.length > 0) {
+          setCompletedTopicArray((prev) =>
+            Array.from(new Set([...prev, ...(remote.completedTopics as string[])])),
+          );
+        }
+
+        if (remote.quizScores && typeof remote.quizScores === 'object') {
+          setQuizScores((prev) => {
+            const merged = { ...prev };
+            for (const [qId, rec] of Object.entries(
+              remote.quizScores as Record<string, QuizScoreRecord>,
+            )) {
+              const localRec = merged[qId];
+              if (!localRec || new Date(rec.date).getTime() > new Date(localRec.date).getTime()) {
+                merged[qId] = { ...rec, quizId: rec.quizId || qId };
+              }
+            }
+            return merged;
+          });
+        }
+
+        if (Array.isArray(remote.recentlyViewed) && remote.recentlyViewed.length > 0) {
+          setRecentlyViewed((prev) => {
+            const byId = new Map<string, RecentlyViewedItem>();
+            for (const item of [...prev, ...(remote.recentlyViewed as RecentlyViewedItem[])]) {
+              if (!item?.topicId) continue;
+              const existing = byId.get(item.topicId);
+              if (!existing || item.timestamp > existing.timestamp) {
+                byId.set(item.topicId, item);
+              }
+            }
+            return [...byId.values()].sort((a, b) => b.timestamp - a.timestamp).slice(0, 8);
+          });
+        }
+
+        if (remote.recommendationFeedback && typeof remote.recommendationFeedback === 'object') {
+          setRecommendationFeedback((prev) => ({
+            ...(remote.recommendationFeedback as Record<string, RecommendationFeedbackRecord>),
+            ...prev,
+          }));
+        }
+
+        if (remote.reviewItems && typeof remote.reviewItems === 'object') {
+          setReviewItems((prev) => ({ ...(remote.reviewItems as Record<string, SpacedReviewItem>), ...prev }));
+        }
+
+        if (remote.studyPlan && typeof remote.studyPlan === 'object') {
+          setStudyPlan(remote.studyPlan as StudyPlanSettings);
+        }
+
+        if (remote.studyStreak && typeof remote.studyStreak === 'object') {
+          const remoteStreak = remote.studyStreak as StudyStreak;
+          setStudyStreak((prev) => {
+            const mergedDates = Array.from(
+              new Set([...(prev.activeDates || []), ...(remoteStreak.activeDates || [])]),
+            )
+              .sort()
+              .slice(-60);
+            const lastDate =
+              (prev.lastActiveDate || '') >= (remoteStreak.lastActiveDate || '')
+                ? prev.lastActiveDate
+                : remoteStreak.lastActiveDate;
+            return {
+              currentStreak: Math.max(prev.currentStreak || 0, remoteStreak.currentStreak || 0),
+              longestStreak: Math.max(prev.longestStreak || 0, remoteStreak.longestStreak || 0),
+              lastActiveDate: lastDate,
+              activeDates: mergedDates,
+            };
+          });
+        }
+      })
+      .catch(() => {
+        hydratedUserRef.current = backendUserId;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoggedIn, backendUserId]);
+
+  // Debounced full-state sync to Express backend (topics, quiz scores, history, active class)
+  useEffect(() => {
+    if (!isLoggedIn || hydratedUserRef.current !== backendUserId) return;
+    const timer = window.setTimeout(() => {
+      api.progress
+        .syncProgress({
+          userId: backendUserId,
+          completedTopics: completedTopicArray,
+          activeClass: selectedClass,
+          quizScores,
+          recentlyViewed,
+          recommendationFeedback,
+          reviewItems,
+          studyPlan,
+          studyStreak,
+          updatedAt: new Date().toISOString(),
+        })
+        .catch(() => {});
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isLoggedIn,
+    backendUserId,
+    completedTopicArray,
+    selectedClass,
+    quizScores,
+    recentlyViewed,
+    recommendationFeedback,
+    reviewItems,
+    studyPlan,
+    studyStreak,
+  ]);
+
+  const recordStudyCheckIn = useCallback(() => {
+    setStudyStreak((prev) => applyStudyActivity(prev, getLocalDateKey()));
+  }, []);
+
+  const effectiveStreak = useMemo(
+    () => getEffectiveStreak(studyStreak, todayKey),
+    [studyStreak, todayKey],
+  );
+
+  const dismissWelcomeModal = useCallback(() => {
+    setShowWelcomeModal(false);
+    const activeKey = backendUserId || 'demo-supervisor';
+    const welcomed = safeGetItem<Record<string, boolean>>(STORAGE_KEYS.WELCOMED_USERS, {});
+    if (!welcomed[activeKey]) {
+      safeSetItem(STORAGE_KEYS.WELCOMED_USERS, { ...welcomed, [activeKey]: true });
+    }
+  }, [backendUserId]);
+
+  const loginStudent = async (
+    name: string,
+    classId: ClassId,
+    credentials: { username: string; password: string; createAccount: boolean },
+  ) => {
+    const profile = credentials.createAccount
+      ? await api.auth.register({ username: credentials.username, password: credentials.password, name: name.trim(), classLevel: classId })
+      : await api.auth.login({ username: credentials.username, password: credentials.password });
+    if (!profile?.id) throw new Error('Account request failed. Check your details and try again.');
+
+    hydratedUserRef.current = null;
+    setCompletedTopicArray([]);
+    setRecentlyViewed([]);
+    setQuizScores({});
+    setRecommendationFeedback({});
+    setReviewItems({});
+    setStudyPlan({ examDate: '', dailyMinutes: 60 });
+    setStudyStreak(EMPTY_STUDY_STREAK);
+    setBackendUserId(profile.id);
+    setStudentNameState(profile.name);
+    setSelectedClassState(profile.classLevel as ClassId);
     setIsLoggedInState(true);
-    // Sync with backend API
-    api.auth.login({ name: clean, classLevel: classId }).catch(() => {});
+
+    const welcomed = safeGetItem<Record<string, boolean>>(STORAGE_KEYS.WELCOMED_USERS, {});
+    if (credentials.createAccount || !welcomed[profile.id]) {
+      setShowWelcomeModal(true);
+    }
   };
 
   const logoutStudent = () => {
+    api.auth.logout().catch(() => {});
     setIsLoggedInState(false);
+    setShowWelcomeModal(false);
+    setBackendUserId('');
+    hydratedUserRef.current = null;
   };
 
   const completedTopicIds = useMemo(() => new Set(completedTopicArray), [completedTopicArray]);
 
   const toggleTopicCompletion = (topicId: string): boolean => {
-    let nowCompleted = false;
-    setCompletedTopicArray((prev) => {
-      if (prev.includes(topicId)) {
-        nowCompleted = false;
-        return prev.filter((id) => id !== topicId);
-      } else {
-        nowCompleted = true;
-        return [...prev, topicId];
-      }
-    });
+    const willComplete = !completedTopicIds.has(topicId);
+    setCompletedTopicArray((prev) =>
+      prev.includes(topicId) ? prev.filter((id) => id !== topicId) : [...prev, topicId],
+    );
+    if (willComplete) {
+      recordStudyCheckIn();
+    }
     // Sync with backend API
-    api.progress.toggleTopic(studentName, topicId).catch(() => {});
-    return nowCompleted;
+    api.progress.toggleTopic(backendUserId, topicId).catch(() => {});
+    return willComplete;
   };
 
   const markTopicComplete = (topicId: string) => {
     setCompletedTopicArray((prev) => (prev.includes(topicId) ? prev : [...prev, topicId]));
+    recordStudyCheckIn();
   };
 
   const markTopicIncomplete = (topicId: string) => {
@@ -177,14 +377,21 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
     return completedTopicIds.has(topicId);
   };
 
-  const recordTopicVisit = (item: RecentlyViewedItem) => {
-    setRecentlyViewed((prev) => {
-      const filtered = prev.filter((it) => it.topicId !== item.topicId);
-      return [item, ...filtered].slice(0, 8); // Keep last 8 viewed
-    });
-  };
+  const recordTopicVisit = useCallback(
+    (item: Omit<RecentlyViewedItem, 'timestamp'> & { timestamp?: number }) => {
+      const entry: RecentlyViewedItem = {
+        ...item,
+        timestamp: item.timestamp ?? Date.now(),
+      };
+      setRecentlyViewed((prev) => {
+        const filtered = prev.filter((it) => it.topicId !== entry.topicId);
+        return [entry, ...filtered].slice(0, 8); // Keep last 8 viewed
+      });
+    },
+    [],
+  );
 
-  const saveQuizScore = (quizId: string, score: number, total: number) => {
+  const saveQuizScore = useCallback((quizId: string, score: number, total: number, missedConcepts: string[] = [], missedQuestionIds: string[] = []) => {
     const percentage = total > 0 ? Math.round((score / total) * 100) : 0;
     setQuizScores((prev) => ({
       ...prev,
@@ -194,7 +401,80 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
         total,
         percentage,
         date: new Date().toISOString(),
+        missedConcepts,
+        missedQuestionIds,
       },
+    }));
+    recordStudyCheckIn();
+  }, [recordStudyCheckIn]);
+
+  const queueQuestionsForReview = useCallback((questions: QuizQuestion[], sourceQuizId: string) => {
+    const dueAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    setReviewItems((previous) => {
+      const next = { ...previous };
+      for (const question of questions) {
+        if (!question?.id) continue;
+        next[question.id] = {
+          question,
+          sourceQuizId,
+          concept: question.keyConcept || question.questionText.slice(0, 80),
+          dueAt: previous[question.id]?.dueAt || dueAt,
+          intervalDays: previous[question.id]?.intervalDays || 1,
+          repetitions: previous[question.id]?.repetitions || 0,
+        };
+      }
+      return next;
+    });
+  }, []);
+
+  const gradeReviewQuestion = useCallback((questionId: string, recalled: boolean) => {
+    setReviewItems((previous) => {
+      const item = previous[questionId];
+      if (!item) return previous;
+      const intervalDays = recalled ? Math.min(item.intervalDays * 2, 30) : 1;
+      const dueAt = new Date(Date.now() + intervalDays * 24 * 60 * 60 * 1000).toISOString();
+      return {
+        ...previous,
+        [questionId]: {
+          ...item,
+          intervalDays,
+          repetitions: recalled ? item.repetitions + 1 : 0,
+          dueAt,
+          lastReviewedAt: new Date().toISOString(),
+        },
+      };
+    });
+    recordStudyCheckIn();
+  }, [recordStudyCheckIn]);
+
+  const updateStudyPlan = useCallback(
+    (settings: StudyPlanSettings) => {
+      const nextDays = Array.isArray(settings.completedRoutineDays)
+        ? settings.completedRoutineDays
+        : [];
+      const prevLen = studyPlan.completedRoutineDays?.length || 0;
+      setStudyPlan({
+        ...settings,
+        examDate: settings.examDate,
+        dailyMinutes: Math.min(240, Math.max(15, Math.round(settings.dailyMinutes || 60))),
+        weakSubjects: Array.isArray(settings.weakSubjects) ? settings.weakSubjects : [],
+        weakTopicsNote: settings.weakTopicsNote ?? '',
+        targetGoal: settings.targetGoal ?? 'boards-90',
+        preferredFocus: settings.preferredFocus ?? 'balanced',
+        studyDaysPerWeek: Math.min(7, Math.max(3, settings.studyDaysPerWeek || 6)),
+        completedRoutineDays: nextDays,
+      });
+      if (nextDays.length > prevLen) {
+        recordStudyCheckIn();
+      }
+    },
+    [recordStudyCheckIn, studyPlan.completedRoutineDays],
+  );
+
+  const recordRecommendationFeedback = (recommendationId: string, status: RecommendationFeedbackRecord['status']) => {
+    setRecommendationFeedback((previous) => ({
+      ...previous,
+      [recommendationId]: { status, date: new Date().toISOString() },
     }));
   };
 
@@ -292,12 +572,15 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
     }
 
     const quizKeys = Object.keys(quizScores);
-    const quizzesAttemptedCount = quizKeys.length;
-    const avgScore =
-      quizzesAttemptedCount > 0
+    const isPaperQuiz = (key: string) =>
+      key.startsWith('paper-quiz-') || key.startsWith('predictable-quiz-');
+    const chapterQuizKeys = quizKeys.filter((k) => !isPaperQuiz(k));
+    const paperQuizKeys = quizKeys.filter(isPaperQuiz);
+
+    const calcAvg = (keys: string[]) =>
+      keys.length > 0
         ? Math.round(
-            quizKeys.reduce((acc, k) => acc + (quizScores[k]?.percentage || 0), 0) /
-              quizzesAttemptedCount
+            keys.reduce((acc, k) => acc + (quizScores[k]?.percentage || 0), 0) / keys.length,
           )
         : 0;
 
@@ -310,8 +593,12 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
           : 0,
       completedChaptersCount,
       totalChaptersCount,
-      quizzesAttemptedCount,
-      averageQuizScore: avgScore,
+      quizzesAttemptedCount: quizKeys.length,
+      averageQuizScore: calcAvg(quizKeys),
+      chapterQuizzesAttempted: chapterQuizKeys.length,
+      chapterAverageScore: calcAvg(chapterQuizKeys),
+      paperQuizzesAttempted: paperQuizKeys.length,
+      paperAverageScore: calcAvg(paperQuizKeys),
     };
   };
 
@@ -336,8 +623,12 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
     setCompletedTopicArray([]);
     setRecentlyViewed([]);
     setQuizScores({});
+    setRecommendationFeedback({});
+    setReviewItems({});
+    setStudyPlan({ examDate: '', dailyMinutes: 60 });
+    setStudyStreak(EMPTY_STUDY_STREAK);
     // Sync with backend API
-    api.progress.resetProgress(studentName).catch(() => {});
+    api.progress.resetProgress(backendUserId).catch(() => {});
   };
 
   const loadSupervisorDemoProfile = () => {
@@ -345,18 +636,29 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
     setCompletedTopicArray([]);
     setRecentlyViewed([]);
     setQuizScores({});
+    setRecommendationFeedback({});
+    setStudyStreak(EMPTY_STUDY_STREAK);
     setSelectedClassState('10');
+    setBackendUserId('');
     setStudentNameState('Aarav Sharma');
     setIsLoggedInState(true);
+    const welcomed = safeGetItem<Record<string, boolean>>(STORAGE_KEYS.WELCOMED_USERS, {});
+    if (!welcomed['demo-supervisor']) {
+      setShowWelcomeModal(true);
+    }
     safeRemoveItem(STORAGE_KEYS.COMPLETED_TOPICS);
     safeRemoveItem(STORAGE_KEYS.RECENTLY_VIEWED);
     safeRemoveItem(STORAGE_KEYS.QUIZ_SCORES);
+    safeRemoveItem(STORAGE_KEYS.RECOMMENDATION_FEEDBACK);
+    safeRemoveItem(STORAGE_KEYS.REVIEW_ITEMS);
+    safeRemoveItem(STORAGE_KEYS.STUDY_STREAK);
   };
 
   return (
     <LearningProgressContext.Provider
       value={{
         isLoggedIn,
+        authLoading,
         loginStudent,
         logoutStudent,
         completedTopicIds,
@@ -368,6 +670,18 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
         recordTopicVisit,
         quizScores,
         saveQuizScore,
+        reviewItems,
+        queueQuestionsForReview,
+        gradeReviewQuestion,
+        studyPlan,
+        updateStudyPlan,
+        studyStreak,
+        effectiveStreak,
+        recordStudyCheckIn,
+        showWelcomeModal,
+        dismissWelcomeModal,
+        recommendationFeedback,
+        recordRecommendationFeedback,
         selectedClass,
         setSelectedClass,
         studentName,
@@ -385,12 +699,4 @@ export const LearningProgressProvider: React.FC<{ children: ReactNode }> = ({ ch
       {children}
     </LearningProgressContext.Provider>
   );
-};
-
-export const useLearningProgress = (): LearningProgressContextType => {
-  const context = useContext(LearningProgressContext);
-  if (!context) {
-    throw new Error('useLearningProgress must be used within a LearningProgressProvider');
-  }
-  return context;
 };

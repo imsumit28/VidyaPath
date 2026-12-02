@@ -7,10 +7,11 @@ const API_BASE = '/api';
 
 interface RequestOptions extends RequestInit {
   userId?: string;
+  throwOnError?: boolean;
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T | null> {
-  const { userId, headers = {}, ...rest } = options;
+  const { userId, throwOnError = false, headers = {}, ...rest } = options;
 
   const requestHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -24,18 +25,22 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
   try {
     const res = await fetch(`${API_BASE}${endpoint}`, {
       headers: requestHeaders,
+      credentials: 'include',
       ...rest,
     });
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => null);
-      throw new Error(errBody?.error || `HTTP ${res.status}: ${res.statusText}`);
+      const error = new Error(errBody?.error || `HTTP ${res.status}: ${res.statusText}`);
+      if (throwOnError) throw error;
+      throw error;
     }
 
     const data = await res.json();
     return data?.data ?? data;
   } catch (err) {
     // In dev or offline, log warning and gracefully return null so local fallbacks activate
+    if (throwOnError) throw err;
     console.warn(`[API] Network request to ${endpoint} failed or backend unavailable:`, err);
     return null;
   }
@@ -49,15 +54,24 @@ export const api = {
 
   // Authentication
   auth: {
-    async login(payload: { name: string; username?: string; classLevel?: string; role?: string }) {
-      return request<any>('/auth/login', {
+    async login(payload: { username: string; password: string }) {
+      return request<{ id: string; name: string; username: string; classLevel: string }>('/auth/login', {
         method: 'POST',
+        throwOnError: true,
         body: JSON.stringify(payload),
       });
     },
 
-    async getMe(userId: string) {
-      return request<any>('/auth/me', { userId });
+    async register(payload: { username: string; password: string; name: string; classLevel: string }) {
+      return request<{ id: string; name: string; username: string; classLevel: string }>('/auth/register', {
+        method: 'POST',
+        throwOnError: true,
+        body: JSON.stringify(payload),
+      });
+    },
+
+    async getMe() {
+      return request<{ id: string; name: string; username: string; classLevel: string }>('/auth/me');
     },
 
     async logout() {
@@ -123,6 +137,16 @@ export const api = {
         results: any[];
       }>('/quizzes/submit', {
         method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+  },
+
+  tutor: {
+    async ask(payload: { question: string; classId: string; subject: string; chapter: string; topic: string; lessonContext: string; history?: Array<{ role: 'user' | 'assistant'; content: string }> }) {
+      return request<{ answer: string; remainingToday: number; dailyLimit: number }>('/tutor/ask', {
+        method: 'POST',
+        throwOnError: true,
         body: JSON.stringify(payload),
       });
     },

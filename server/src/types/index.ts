@@ -17,7 +17,37 @@ export interface UserProgressData {
   activeClass: ClassId;
   activeSubject?: string;
   lastTopicId?: string;
-  quizScores: Record<string, { score: number; total: number; percentage: number; date: string }>;
+  quizScores: Record<
+    string,
+    {
+      quizId?: string;
+      score: number;
+      total: number;
+      percentage: number;
+      date: string;
+      missedConcepts?: string[];
+      missedQuestionIds?: string[];
+    }
+  >;
+  recentlyViewed?: unknown[];
+  recommendationFeedback?: Record<string, unknown>;
+  reviewItems?: Record<string, unknown>;
+  studyPlan?: {
+    examDate: string;
+    dailyMinutes: number;
+    weakSubjects?: string[];
+    weakTopicsNote?: string;
+    targetGoal?: string;
+    preferredFocus?: string;
+    studyDaysPerWeek?: number;
+    completedRoutineDays?: string[];
+  };
+  studyStreak?: {
+    currentStreak: number;
+    longestStreak: number;
+    lastActiveDate: string;
+    activeDates: string[];
+  };
   updatedAt: string;
 }
 

@@ -6,6 +6,7 @@ import progressRoutes from './progress.routes.js';
 import quizRoutes from './quiz.routes.js';
 import notesRoutes from './notes.routes.js';
 import feedbackRoutes from './feedback.routes.js';
+import tutorRoutes from './tutor.routes.js';
 
 const apiRouter = Router();
 
@@ -16,5 +17,6 @@ apiRouter.use('/progress', progressRoutes);
 apiRouter.use('/quizzes', quizRoutes);
 apiRouter.use('/notes', notesRoutes);
 apiRouter.use('/feedback', feedbackRoutes);
+apiRouter.use('/tutor', tutorRoutes);
 
 export default apiRouter;

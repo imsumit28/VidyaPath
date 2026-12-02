@@ -1,0 +1,239 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { CURRICULUM_DATA } from '../data/curriculumData.ts';
+import { QUIZZES_DATA, getQuizForChapter } from '../data/quizzesData.ts';
+import {
+  EXAM_PAPERS,
+  getPaperQuiz,
+  getPredictableQuizForSubject,
+} from '../data/boardExamData.ts';
+import { getSubjectBooks } from '../data/subjectBooksData.ts';
+import { shuffleQuestionOptions } from '../utils/quizShuffle.ts';
+import { analyzeQuizPerformance, findTopicForQuestion } from '../utils/quizDiagnostics.ts';
+import { searchVidyaPath } from '../utils/globalSearch.ts';
+import { generateDayWiseRoutine } from '../utils/studyPlannerEngine.ts';
+import {
+  EMPTY_STUDY_STREAK,
+  applyStudyActivity,
+  getEffectiveStreak,
+} from '../utils/studyStreak.ts';
+import type { ClassId, QuizQuestion, Topic } from '../types/index.ts';
+
+test('shuffleQuestionOptions preserves correct answer and removes Option-A bias', () => {
+  const answers = new Set<number>();
+  for (let i = 0; i < 20; i++) {
+    const q: QuizQuestion = {
+      id: `sample-q-${i}`,
+      questionText: `Sample math question ${i}`,
+      options: ['Correct value', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
+      correctIndex: 0,
+      explanation: 'Explanation',
+    };
+    const shuffled = shuffleQuestionOptions(q);
+    assert.equal(shuffled.options[shuffled.correctIndex], 'Correct value');
+    answers.add(shuffled.correctIndex);
+  }
+  assert.ok(answers.size >= 3, 'Shuffled answers should distribute across multiple indices');
+});
+
+test('shuffleQuestionOptions keeps Assertion-Reasoning canonical option order intact', () => {
+  const ar: QuizQuestion = {
+    id: 'ar-1',
+    questionText: 'Assertion (A): ... Reason (R): ...',
+    options: [
+      'Both A and R are true, and R is the correct explanation of A',
+      'Both A and R are true, but R is not the correct explanation of A',
+      'A is true, but R is false',
+      'A is false, but R is true',
+    ],
+    correctIndex: 0,
+    explanation: 'Cause and effect',
+    questionType: 'Assertion-Reasoning',
+  };
+  const out = shuffleQuestionOptions(ar);
+  assert.deepEqual(out.options, ar.options);
+  assert.equal(out.correctIndex, 0);
+});
+
+test('every subject across Classes 8-12 has books with official NCERT links where applicable', () => {
+  const grades: ClassId[] = ['8', '9', '10', '11', '12'];
+  for (const grade of grades) {
+    const subjects = CURRICULUM_DATA[grade];
+    assert.ok(subjects && subjects.length >= 4, `Class ${grade} should have subjects`);
+    for (const sub of subjects) {
+      const books = getSubjectBooks(grade, sub.id);
+      assert.ok(books.length >= 4, `Class ${grade} ${sub.id} should have >=4 books`);
+      const coreBook = books.find((b) => b.category === 'Core Textbook');
+      assert.ok(coreBook?.officialUrl?.includes('ncert.nic.in'), `Core book should have NCERT URL`);
+    }
+  }
+});
+
+test('all PYQ & Mock papers and Predictable quizzes contain real subject questions with valid indices', () => {
+  assert.ok(EXAM_PAPERS.length >= 30, 'Should include PYQ and Mock papers across Classes 8-12');
+  for (const paper of EXAM_PAPERS) {
+    const quiz = getPaperQuiz(paper.id);
+    assert.ok(quiz, `Paper quiz missing for ${paper.id}`);
+    assert.ok(quiz.questions.length >= 4, `Paper ${paper.id} should have questions`);
+    for (const q of quiz.questions) {
+      assert.ok(q.correctIndex >= 0 && q.correctIndex < q.options.length);
+      assert.ok(!q.questionText.includes('50–20–30 assessment pattern'), 'No generic pattern filler');
+    }
+  }
+
+  const pred = getPredictableQuizForSubject('10', 'mathematics');
+  assert.ok(pred.questions.length >= 5);
+  assert.equal(pred.quizCategory, 'predictable');
+});
+
+test('chapter quizzes contain no generic meta-filler questions', () => {
+  const class9Eng = CURRICULUM_DATA['9'].find((s) => s.id === 'english');
+  assert.ok(class9Eng);
+  const ch1 = class9Eng.chapters[0];
+  const quiz = QUIZZES_DATA[ch1.quizId || ''] || getQuizForChapter(ch1, class9Eng, '9');
+  assert.ok(quiz.questions.length >= 4);
+  for (const q of quiz.questions) {
+    assert.ok(
+      !q.questionText.includes('What is the primary learning objective'),
+      'Should not contain legacy meta-question',
+    );
+    assert.ok(
+      !q.questionText.includes('reviewing the chapter summary'),
+      'Should not contain legacy meta-filler',
+    );
+  }
+});
+
+test('analyzeQuizPerformance maps missed questions to exact topics and calculates pass gap', () => {
+  const topics: Topic[] = [
+    {
+      id: 'top-trig',
+      topicNumber: 1,
+      title: 'Trigonometric Identities',
+      duration: '15m',
+      description: 'Identities',
+      videoUrl: 'https://example.com',
+      objectives: ['Use sin²θ + cos²θ = 1'],
+      studyNotes: [{ sectionTitle: 'Pythagorean Identity', content: ['sin²θ + cos²θ = 1'] }],
+    },
+    {
+      id: 'top-alg',
+      topicNumber: 2,
+      title: 'Quadratic Formula',
+      duration: '15m',
+      description: 'Roots',
+      videoUrl: 'https://example.com',
+      objectives: ['Compute discriminant'],
+      studyNotes: [{ sectionTitle: 'Discriminant', content: ['b² - 4ac'] }],
+    },
+  ];
+  const questions: QuizQuestion[] = [
+    {
+      id: 'q1',
+      questionText: 'Simplify sin²θ + cos²θ',
+      options: ['1', '0', '2', '-1'],
+      correctIndex: 0,
+      explanation: 'Identity',
+      keyConcept: 'Trigonometric Identities',
+      difficulty: 'easy',
+    },
+    {
+      id: 'q2',
+      questionText: 'Find discriminant of x² - 4x + 4 = 0',
+      options: ['0', '4', '8', '16'],
+      correctIndex: 0,
+      explanation: '16 - 16 = 0',
+      keyConcept: 'Quadratic Formula',
+      difficulty: 'medium',
+    },
+  ];
+
+  const matched = findTopicForQuestion(questions[0], topics);
+  assert.equal(matched?.id, 'top-trig');
+
+  const diag = analyzeQuizPerformance(questions, { 0: 1, 1: 0 }, topics, 70, 1);
+  assert.equal(diag.missedPoints, 1);
+  assert.equal(diag.focusAreas.length, 1);
+  assert.equal(diag.focusAreas[0].topic?.id, 'top-trig');
+  assert.equal(diag.neededCorrectToPass, 1);
+});
+
+test('searchVidyaPath finds books, chapters, topics, and papers across classes', () => {
+  const bookHits = searchVidyaPath('R.D. Sharma', '10');
+  assert.ok(bookHits.some((r) => r.kind === 'Book'));
+
+  const paperHits = searchVidyaPath('PYQ 2024', '10');
+  assert.ok(paperHits.some((r) => r.kind === 'Paper'));
+
+  const topicHits = searchVidyaPath('Trigonometry', '10');
+  assert.ok(topicHits.length > 0);
+});
+
+test('generateDayWiseRoutine prioritizes weak subjects, matched weak topics, and daily minutes', () => {
+  const subjects = CURRICULUM_DATA['10'];
+  const nowMs = Date.UTC(2026, 11, 2, 12, 0, 0);
+  const analysis = generateDayWiseRoutine({
+    classId: '10',
+    subjects,
+    studyPlan: {
+      examDate: '2026-12-12',
+      dailyMinutes: 90,
+      weakSubjects: ['mathematics'],
+      weakTopicsNote: 'Trigonometry',
+      targetGoal: 'boards-90',
+      preferredFocus: 'practice-heavy',
+      studyDaysPerWeek: 6,
+    },
+    completedTopicIds: new Set(),
+    quizScores: {
+      'quiz-10-science-1': {
+        quizId: 'quiz-10-science-1',
+        score: 4,
+        total: 10,
+        percentage: 40,
+        date: new Date(nowMs).toISOString(),
+        missedConcepts: ['Chemical Reactions'],
+      },
+    },
+    reviewItems: {},
+    nowMs,
+  });
+
+  assert.equal(analysis.days.length, 7);
+  assert.ok(analysis.effectiveWeakSubjects.includes('mathematics'));
+  assert.ok(analysis.autoWeakSubjects.includes('science'));
+  assert.ok(analysis.matchedWeakTopics.some((m) => m.chapter.title.toLowerCase().includes('trigonometry')));
+
+  // Active study days (Days 1-6) should sum exactly to 90 minutes, Day 7 is light buffer
+  for (let i = 0; i < 6; i++) {
+    assert.equal(analysis.days[i].isLightDay, false);
+    assert.equal(analysis.days[i].totalMinutes, 90);
+  }
+  assert.equal(analysis.days[6].isLightDay, true);
+});
+
+test('applyStudyActivity and getEffectiveStreak handle consecutive days, same-day idempotency, and gaps', () => {
+  let streak = applyStudyActivity(EMPTY_STUDY_STREAK, '2026-12-01');
+  assert.equal(streak.currentStreak, 1);
+  assert.equal(streak.longestStreak, 1);
+
+  // Same-day repeat should not double-count
+  streak = applyStudyActivity(streak, '2026-12-01');
+  assert.equal(streak.currentStreak, 1);
+
+  // Consecutive next day increments streak
+  streak = applyStudyActivity(streak, '2026-12-02');
+  assert.equal(streak.currentStreak, 2);
+  assert.equal(streak.longestStreak, 2);
+
+  // Live view on 2026-12-03 (1 day later, still alive) vs 2026-12-05 (missed >1 day, resets current)
+  const aliveView = getEffectiveStreak(streak, '2026-12-03');
+  assert.equal(aliveView.currentStreak, 2);
+  assert.equal(aliveView.isActiveToday, false);
+  assert.equal(aliveView.last7Days.length, 7);
+
+  const expiredView = getEffectiveStreak(streak, '2026-12-05');
+  assert.equal(expiredView.currentStreak, 0);
+  assert.equal(expiredView.longestStreak, 2);
+});

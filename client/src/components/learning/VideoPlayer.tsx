@@ -4,7 +4,6 @@ import {
   Maximize2,
   Minimize2,
   Sparkles,
-  Volume2,
   ExternalLink,
   CheckCircle2,
   Circle,
@@ -18,7 +17,6 @@ import {
   Check,
   StickyNote,
   Trash2,
-  ShieldCheck,
   ListOrdered,
   RefreshCw,
   HelpCircle,
@@ -26,6 +24,51 @@ import {
   Share2,
 } from 'lucide-react';
 import type { Topic } from '../../types';
+
+interface YouTubePlayerInstance {
+  getCurrentTime: () => number;
+}
+
+interface YouTubePlayerEvent {
+  data: number;
+  target: YouTubePlayerInstance;
+}
+
+declare global {
+  interface Window {
+    YT?: {
+      Player: new (
+        iframe: HTMLIFrameElement,
+        options: { events: { onReady: (event: { target: YouTubePlayerInstance }) => void; onStateChange: (event: YouTubePlayerEvent) => void } }
+      ) => YouTubePlayerInstance;
+    };
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let youTubeApiPromise: Promise<void> | undefined;
+
+const loadYouTubeIframeApi = (): Promise<void> => {
+  if (window.YT?.Player) return Promise.resolve();
+  if (youTubeApiPromise) return youTubeApiPromise;
+
+  youTubeApiPromise = new Promise((resolve) => {
+    const previousCallback = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      previousCallback?.();
+      resolve();
+    };
+
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  });
+
+  return youTubeApiPromise;
+};
 
 interface VideoPlayerProps {
   topic: Topic;
@@ -52,12 +95,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [currentStartTime, setCurrentStartTime] = useState<number>(0);
+  const [currentVideoSeconds, setCurrentVideoSeconds] = useState(0);
   const [copiedFormulaIndex, setCopiedFormulaIndex] = useState<number | null>(null);
   const [copiedNotes, setCopiedNotes] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [isRefreshingStream, setIsRefreshingStream] = useState(false);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
+  const youtubeIframeRef = useRef<HTMLIFrameElement>(null);
+  const youtubePlayerRef = useRef<YouTubePlayerInstance | null>(null);
 
   // Persistent user notes for this specific topic
   const notesStorageKey = `vidyapath_notes_${topic.id}`;
@@ -153,6 +199,44 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     : activeStream === 'primary'
       ? primaryEmbedId
       : backupEmbedId;
+  const sourceNote = topic.videoSourceNote?.replace(/^\s*verified\b[:\s-]*/i, '').trim();
+
+  // Use YouTube's IFrame API to save the actual playback position with study notes.
+  useEffect(() => {
+    let disposed = false;
+    let positionTimer: number | undefined;
+    const iframe = youtubeIframeRef.current;
+    if (!iframe || !isPlayingEmbed || isRefreshingStream || activeViewMode !== 'video') return;
+
+    loadYouTubeIframeApi().then(() => {
+      if (disposed || !window.YT?.Player || !youtubeIframeRef.current) return;
+      const player = new window.YT.Player(youtubeIframeRef.current, {
+        events: {
+          onReady: (event) => {
+            youtubePlayerRef.current = event.target;
+          },
+          onStateChange: (event) => {
+            if (positionTimer !== undefined) window.clearInterval(positionTimer);
+            if (event.data === 1) {
+              positionTimer = window.setInterval(() => {
+                const seconds = event.target.getCurrentTime();
+                if (Number.isFinite(seconds)) setCurrentVideoSeconds(Math.floor(seconds));
+              }, 1000);
+            }
+          },
+        },
+      });
+      youtubePlayerRef.current = player;
+    }).catch(() => {
+      // The embedded video remains usable if the optional player controls API is unavailable.
+    });
+
+    return () => {
+      disposed = true;
+      if (positionTimer !== undefined) window.clearInterval(positionTimer);
+      youtubePlayerRef.current = null;
+    };
+  }, [activeViewMode, currentEmbedId, isPlayingEmbed, isRefreshingStream]);
 
   // Generate interactive chapter milestones based on duration
   const generateTimestamps = (): ChapterTimestamp[] => {
@@ -248,7 +332,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   // Insert current timestamp into notes
   const handleInsertTimestampNote = () => {
-    const stamp = `[${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}] `;
+    const livePosition = youtubePlayerRef.current?.getCurrentTime();
+    const seconds = Number.isFinite(livePosition) ? Math.floor(livePosition as number) : currentVideoSeconds;
+    const stamp = `[Video ${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}] `;
     setUserNotes((prev) => (prev ? `${prev}\n${stamp}` : stamp));
   };
 
@@ -271,7 +357,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const totalObjectives = topic.objectives?.length || 0;
 
   // Dynamic iframe src with start parameter
-  const iframeSrc = `https://www.youtube-nocookie.com/embed/${currentEmbedId}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1${
+  const iframeSrc = `https://www.youtube-nocookie.com/embed/${currentEmbedId}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}${
     currentStartTime > 0 ? `&start=${currentStartTime}` : ''
   }`;
 
@@ -285,15 +371,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       } ${isFullscreen ? 'bg-slate-950 p-3 sm:p-5 flex flex-col justify-center' : ''}`}
     >
       {/* Ambient Blue Glow Aura behind the player */}
-      <div className="absolute -inset-1 bg-gradient-to-r from-blue-600/20 via-sky-500/15 to-indigo-600/20 rounded-3xl blur-xl -z-10 opacity-70 pointer-events-none" />
+      <div className="absolute -inset-1 bg-blue-500/10 rounded-3xl blur-xl -z-10 opacity-70 pointer-events-none" />
 
       {/* Main Glass Shell */}
       <div className="bg-slate-950/95 backdrop-blur-xl rounded-2xl overflow-hidden border border-slate-800/80 shadow-inner flex flex-col">
         {/* ========================================================= */}
         {/* TOP STATUS BAR & INTERACTIVE CONTROLS                     */}
         {/* ========================================================= */}
-        <div className="bg-gradient-to-r from-slate-950 via-slate-900/90 to-slate-950 px-3.5 sm:px-5 py-3 flex flex-wrap items-center justify-between border-b border-slate-800/90 gap-3">
-          {/* Left: Topic Title & Verified Channel Badge */}
+        <div className="bg-slate-950 px-3.5 sm:px-5 py-3 flex flex-wrap items-center justify-between border-b border-slate-800/90 gap-3">
+          {/* Left: Topic title and source details */}
           <div className="flex items-center gap-2.5 min-w-0 max-w-full sm:max-w-md">
             <div className="relative flex items-center justify-center w-7 h-7 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-400 shrink-0 shadow-xs">
               <Tv className="w-3.5 h-3.5" />
@@ -366,7 +452,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               title="Interactive lecture timestamps and milestones"
             >
               <ListOrdered className="w-3.5 h-3.5" />
-              <span>Timestamps</span>
+              <span>Study points</span>
             </button>
 
             <button
@@ -491,6 +577,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 {/* Embedded Video Iframe */}
                 {!isRefreshingStream ? (
                   <iframe
+                    ref={youtubeIframeRef}
                     className="w-full h-full border-0"
                     src={iframeSrc}
                     title={topic.title}
@@ -575,7 +662,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                         'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=1200&auto=format&fit=crop';
                     }}
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/75 to-slate-950/40" />
+                  <div className="absolute inset-0 bg-slate-950/70" />
                 </div>
 
                 {/* Center Content */}
@@ -590,18 +677,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                     className="relative group cursor-pointer inline-flex items-center justify-center mx-auto"
                   >
                     <div className="absolute -inset-3 bg-blue-500/25 rounded-full blur-md group-hover:bg-blue-500/40 transition-all duration-300 animate-pulse" />
-                    <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white flex items-center justify-center shadow-2xl shadow-blue-900/60 transform group-hover:scale-108 active:scale-95 transition-all">
+                    <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shadow-2xl shadow-blue-900/60 transform group-hover:scale-108 active:scale-95 transition-all">
                       <Play className="w-9 h-9 ml-1 fill-white" />
                     </div>
                   </div>
 
                   <div>
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-300 text-[11px] font-bold mb-2 backdrop-blur-md">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-400" />
+                      <Tv className="w-3.5 h-3.5 text-blue-400" />
                       <span>
-                        {hasDirectYouTubeVideo
-                          ? 'Verified Lecture Video'
-                          : `Physics Wallah Official • ${subjectName}`}
+                        {sourceNote || `YouTube lesson · ${subjectName}`}
                       </span>
                     </div>
 
@@ -619,7 +704,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                     <button
                       onClick={() => setIsPlayingEmbed(true)}
-                      className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-600 to-sky-600 hover:from-blue-500 hover:to-sky-500 text-white text-xs font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-950 cursor-pointer active:scale-95"
+                      className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-5 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-950 cursor-pointer active:scale-95"
                     >
                       <Play className="w-3.5 h-3.5 fill-white" />
                       <span>Start Lecture</span>
@@ -797,7 +882,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold tracking-wide uppercase bg-blue-950/80 text-blue-300 border border-blue-800/60 flex items-center gap-1">
                     <ListOrdered className="w-3 h-3 text-blue-400" />
-                    Lecture Outline & Timestamps
+                    Suggested Study Points
                   </span>
                   <span className="text-xs text-slate-400 font-medium">{topic.title}</span>
                 </div>
@@ -805,7 +890,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
               </div>
 
               <p className="text-xs text-slate-300">
-                Click any timestamp milestone to immediately jump to that section in the video
+                Approximate checkpoints based on the lesson length; they may not match the speaker’s chapter markers.
                 lecture:
               </p>
 
@@ -868,10 +953,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
                   <button
                     onClick={handleInsertTimestampNote}
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-400 bg-blue-950/60 hover:bg-blue-900/80 border border-blue-800/60 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
-                    title="Insert current timestamp into notes"
+                    title="Insert the current video position into notes"
                   >
                     <Clock className="w-3 h-3" />
-                    <span>+ Timestamp</span>
+                    <span>+ At {Math.floor(currentVideoSeconds / 60).toString().padStart(2, '0')}:{(currentVideoSeconds % 60).toString().padStart(2, '0')}</span>
                   </button>
 
                   {userNotes && (
@@ -935,25 +1020,17 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           {/* Left Attribution Pill */}
           <div className="flex items-center gap-2 truncate">
             <span className="w-2 h-2 rounded-full bg-blue-400 shrink-0" />
-            <span className="truncate text-slate-300 font-medium">
-              {topic.videoSourceNote || 'Physics Wallah (PW) • Curated NCERT Lecture'}
+              <span className="truncate text-slate-300 font-medium">
+              {sourceNote || 'Curated YouTube resource'}
             </span>
           </div>
 
           {/* Right Badges & Indicators */}
           <div className="flex items-center gap-3 shrink-0 flex-wrap text-[11px] text-slate-400">
-            {/* Stream Status Badge */}
+            {/* Player source */}
             <span className="inline-flex items-center gap-1 text-slate-400">
               <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-              <span>1080p Full HD</span>
-            </span>
-
-            <span className="text-slate-800 hidden sm:inline">•</span>
-
-            {/* Language Track */}
-            <span className="inline-flex items-center gap-1 text-slate-400">
-              <Volume2 className="w-3 h-3 text-slate-400" />
-              <span>Hindi / English Audio</span>
+              <span>YouTube player · estimated {topic.duration}</span>
             </span>
 
             <span className="text-slate-800 hidden sm:inline">•</span>

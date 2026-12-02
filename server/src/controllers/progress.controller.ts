@@ -1,9 +1,10 @@
 import type { Request, Response } from 'express';
 import { store } from '../store/dataStore.js';
 import type { ApiResponse, UserProgressData } from '../types/index.js';
+import type { SessionRequest } from '../middleware/requireSession.js';
 
-export const getProgress = (req: Request, res: Response<ApiResponse<UserProgressData>>) => {
-  const userId = String(req.params.userId || '');
+export const getProgress = (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
+  const userId = String(req.authUserId || '');
 
   if (!userId) {
     return res.status(400).json({
@@ -19,8 +20,9 @@ export const getProgress = (req: Request, res: Response<ApiResponse<UserProgress
   });
 };
 
-export const toggleTopic = (req: Request, res: Response<ApiResponse<any>>) => {
-  const { userId, topicId } = req.body;
+export const toggleTopic = (req: SessionRequest, res: Response<ApiResponse<any>>) => {
+  const { topicId } = req.body;
+  const userId = req.authUserId;
 
   if (!userId || !topicId) {
     return res.status(400).json({
@@ -37,8 +39,8 @@ export const toggleTopic = (req: Request, res: Response<ApiResponse<any>>) => {
   });
 };
 
-export const syncProgress = (req: Request, res: Response<ApiResponse<UserProgressData>>) => {
-  const progressData: UserProgressData = req.body;
+export const syncProgress = (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
+  const progressData: UserProgressData = { ...req.body, userId: req.authUserId };
 
   if (!progressData?.userId) {
     return res.status(400).json({
@@ -55,8 +57,8 @@ export const syncProgress = (req: Request, res: Response<ApiResponse<UserProgres
   });
 };
 
-export const resetProgress = (req: Request, res: Response<ApiResponse<UserProgressData>>) => {
-  const userId = String(req.params.userId || '');
+export const resetProgress = (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
+  const userId = String(req.authUserId || '');
 
   if (!userId) {
     return res.status(400).json({
