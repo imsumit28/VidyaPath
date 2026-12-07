@@ -22,8 +22,9 @@ import {
 } from 'lucide-react';
 import type { Chapter, Quiz, Topic } from '../../types';
 import { useLearningProgress } from '../../context/useLearningProgress';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { analyzeQuizPerformance, findTopicForQuestion } from '../../utils/quizDiagnostics';
+import { getSubjectBooks } from '../../data/subjectBooksData';
 
 export type DifficultyLevel = 'all' | 'easy' | 'medium' | 'hard';
 export type TimerPreset = 'off' | '15m' | '30m' | '60m' | '120m' | '180m';
@@ -68,6 +69,7 @@ export const QuizComponent: React.FC<QuizComponentProps> = ({
   chapters = [],
   onFinish,
 }) => {
+  const navigate = useNavigate();
   const { saveQuizScore, queueQuestionsForReview } = useLearningProgress();
 
   // Test Type / Difficulty state
@@ -322,10 +324,21 @@ export const QuizComponent: React.FC<QuizComponentProps> = ({
   const currentScore = calculateScore();
   const percentage = totalQuestions > 0 ? Math.round((currentScore / totalQuestions) * 100) : 0;
   const isPassed = percentage >= passBenchmark;
+  const recommendedBooks = useMemo(() => {
+    if (!classId || !subjectId) return [];
+    const books = getSubjectBooks(classId as import('../../types').ClassId, subjectId);
+    const preferred = percentage === 100
+      ? ['NCERT Exemplar', 'Reference', 'Competitive Prep']
+      : percentage < 70
+        ? ['Core Textbook', 'NCERT Exemplar']
+        : ['NCERT Exemplar', 'Reference'];
+    return preferred.flatMap((category) => books.filter((book) => book.category === category)).slice(0, 2);
+  }, [classId, percentage, subjectId]);
   const diagnostics = useMemo(() => isSubmitted
     ? analyzeQuizPerformance(activeQuestions, selectedAnswers, resolvedTopics, passBenchmark, currentScore)
     : null,
   [activeQuestions, currentScore, isSubmitted, passBenchmark, selectedAnswers, resolvedTopics]);
+  const recommendedTopic = diagnostics?.focusAreas[0]?.title || quiz.chapterTitle;
 
   // Keyboard navigation: 1-4 for options, Left/Right arrows for questions
   useEffect(() => {
@@ -609,6 +622,39 @@ export const QuizComponent: React.FC<QuizComponentProps> = ({
                       ? `Great job! You achieved ${percentage}%, beating the ${passBenchmark}% pass benchmark. Review the explanations below or advance to the next level!`
                       : `You scored ${percentage}% (pass benchmark: ${passBenchmark}%). Review the verified textbook derivations below to strengthen your understanding.`}
                   </p>
+                  <div className="mt-3 rounded-xl border border-white/10 bg-neutral-950/50 p-3 text-left">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-blue-200">Recommended next step</p>
+                    <p className="mt-1 text-xs leading-relaxed text-neutral-200">
+                      {percentage === 100
+                        ? hardQuestions.length > 0 && selectedDifficulty !== 'hard'
+                          ? 'Perfect score. Move up to the harder question set to keep building mastery.'
+                          : 'Perfect score. Try a different practice set for this chapter, then review the key ideas tomorrow.'
+                        : percentage < 50
+                          ? 'Revisit the lesson, practise easy questions, and retry this test. Work through missed questions until the method is clear.'
+                          : percentage < passBenchmark
+                            ? 'Review the missed concepts, retry only the questions you missed, then take the full test again.'
+                            : 'Strong result. Review any missed concepts, then try the next difficulty level.'}
+                    </p>
+                    {percentage < 70 && easyQuestions.length > 0 && selectedDifficulty !== 'easy' && (
+                      <button type="button" onClick={() => handleSwitchDifficulty('easy')} className="mt-2 rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-500">Start easy practice</button>
+                    )}
+                    {percentage < 100 && diagnostics?.focusAreas[0] && (
+                      <p className="mt-1.5 text-[11px] text-neutral-400">First focus: {diagnostics.focusAreas[0].title} ({diagnostics.focusAreas[0].missedCount} missed)</p>
+                    )}
+                    {recommendedBooks.length > 0 && (
+                      <div className="mt-3 border-t border-white/10 pt-3">
+                        <p className="text-[11px] font-bold text-neutral-200">Book practice for {recommendedTopic}</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {recommendedBooks.map((book) => (
+                            <button key={book.id} type="button" onClick={() => navigate(`/class/${classId}/${subjectId}`)} className="rounded-lg border border-blue-500/25 bg-blue-500/10 px-2.5 py-1.5 text-left text-[11px] font-semibold text-blue-200 hover:bg-blue-500/20">
+                              {book.title} <span className="text-blue-300/70">· {percentage === 100 ? 'challenge practice' : percentage < 70 ? 'build foundations' : 'stretch practice'}</span>
+                            </button>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-[10px] text-neutral-500">Open Books &amp; Study Resources for publisher details and available links. Use the chapter matching {recommendedTopic}; exact exercise numbers are not available in the app.</p>
+                      </div>
+                    )}
+                  </div>
                   {diagnostics && diagnostics.focusAreas.length > 0 && (
                     <div className="pt-2 space-y-1.5">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300 block">
@@ -1148,6 +1194,27 @@ export const QuizComponent: React.FC<QuizComponentProps> = ({
                               <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/15 p-2.5 text-emerald-200"><span className="font-bold">Correct answer: </span>{miss.question.options[miss.question.correctIndex]}</div>
             </div>
                             <p className="text-[11px] text-neutral-400 leading-relaxed"><span className="text-blue-300 font-bold">Correction: </span>{miss.question.explanation}</p>
+                            <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 space-y-2">
+                              <p className="text-[11px] font-bold text-blue-200">Your next study steps</p>
+                              <p className="text-[11px] text-neutral-300">
+                                Focus on <span className="font-semibold text-white">{miss.topic?.title || miss.concept}</span>
+                                {miss.topicMatch === 'question' ? ' (lesson matched from the question wording)' : miss.topicMatch === 'none' ? ' (chapter-level focus; no exact lesson match was found)' : ''}.
+                              </p>
+                              {miss.topic && classId && subjectId && (
+                                <Link to={getTopicLearnPath(miss.topic) || `/class/${classId}/${subjectId}`} className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-300 hover:text-blue-200">
+                                  Review {miss.topic.title} lesson <ArrowRight className="w-3 h-3" />
+                                </Link>
+                              )}
+                              {recommendedBooks.length > 0 ? (
+                                <p className="text-[11px] text-neutral-300">
+                                  Then practise the matching {quiz.chapterTitle} chapter in <span className="font-semibold text-white">{recommendedBooks[0].title}</span> ({recommendedBooks[0].category}).
+                                  {percentage < 70 ? ' Start with worked examples and basic exercises before harder problems.' : ' Try the chapter practice and explain each step without looking at the solution.'}
+                                </p>
+                              ) : (
+                                <p className="text-[11px] text-neutral-300">Review the correction above, then retry this question and the easy practice set. No matching book is listed for this subject.</p>
+                              )}
+                              <p className="text-[10px] text-neutral-500">Book recommendations identify a resource and chapter to study; the app does not verify exact exercise or question numbers.</p>
+                            </div>
             </div>
                         ))}
             </div>

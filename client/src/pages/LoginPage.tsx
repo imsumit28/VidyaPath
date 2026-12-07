@@ -33,22 +33,30 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [isCreatingAccount, setIsCreatingAccount] = useState(false);
   const [error, setError] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currentChosenClassInfo =
     CLASSES_LIST.find((c) => c.id === chosenClass) || CLASSES_LIST[2];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!username.trim() || !password || (isCreatingAccount && !name.trim())) {
       setError(isCreatingAccount ? 'Enter your name, username and password.' : 'Enter your username and password.');
       return;
     }
     setError('');
+    setIsSubmitting(true);
     try {
       await loginStudent(name.trim(), chosenClass, { username: username.trim(), password, createAccount: isCreatingAccount });
       navigate('/dashboard');
     } catch (loginError) {
-      setError(loginError instanceof Error ? loginError.message : 'Sign in failed. Please try again.');
+      const message = loginError instanceof Error ? loginError.message : '';
+      setError(!isCreatingAccount && /incorrect/i.test(message)
+        ? 'Incorrect username or password. Check your details and try again.'
+        : message || (isCreatingAccount ? 'Could not create your account. Please try again.' : 'Sign in failed. Please try again.'));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -201,7 +209,7 @@ export const LoginPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="grid grid-cols-2 gap-2 rounded-xl border border-neutral-800 bg-neutral-950 p-1">
               {[false, true].map((creating) => (
-                <button key={String(creating)} type="button" onClick={() => { setIsCreatingAccount(creating); setError(''); }} className={`rounded-lg px-3 py-2 text-xs font-bold transition-colors ${isCreatingAccount === creating ? 'bg-blue-600 text-white' : 'text-neutral-400 hover:text-white'}`}>
+                <button key={String(creating)} type="button" disabled={isSubmitting} onClick={() => { setIsCreatingAccount(creating); setError(''); }} className={`rounded-lg px-3 py-2 text-xs font-bold transition-colors ${isCreatingAccount === creating ? 'bg-blue-600 text-white' : 'text-neutral-400 hover:text-white'}`}>
                   {creating ? 'Create account' : 'Sign in'}
                 </button>
               ))}
@@ -309,10 +317,30 @@ export const LoginPage: React.FC = () => {
             {/* 3. Primary CTA Button */}
             <button
               type="submit"
+              disabled={isSubmitting}
               className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 px-6 rounded-xl text-sm transition-all shadow-md hover:shadow-lg shadow-blue-600/25 active:scale-98 cursor-pointer mt-2"
             >
-              <span>{isCreatingAccount ? `Create Class ${chosenClass} Account` : 'Sign In to VidyaPath'}</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>{isSubmitting ? (isCreatingAccount ? 'Creating account…' : 'Signing in…') : isCreatingAccount ? `Create Class ${chosenClass} Account` : 'Sign In to VidyaPath'}</span>
+              {!isSubmitting && <ArrowRight className="w-4 h-4" />}
+            </button>
+            <div className="relative flex items-center py-1" aria-hidden="true">
+              <div className="flex-1 border-t border-neutral-800" />
+              <span className="px-3 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">or</span>
+              <div className="flex-1 border-t border-neutral-800" />
+            </div>
+            <button
+              type="button"
+              onClick={() => setError('')}
+              disabled={isSubmitting}
+              className="w-full flex items-center justify-center gap-3 bg-neutral-800/40 hover:bg-neutral-800 text-white font-bold py-3 px-6 rounded-xl text-sm transition-colors border border-neutral-800 disabled:opacity-60"
+            >
+              <svg aria-hidden="true" viewBox="0 0 48 48" className="w-5 h-5">
+                <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z" />
+                <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.6-5.1c-1.8 1.2-4 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z" />
+                <path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z" />
+                <path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.9-5.9A19.7 19.7 0 0 0 24 4 20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z" />
+              </svg>
+              Continue with Google
             </button>
           </form>
 
