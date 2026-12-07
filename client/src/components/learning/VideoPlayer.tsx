@@ -24,6 +24,8 @@ import {
   Share2,
 } from 'lucide-react';
 import type { Topic } from '../../types';
+import { useLearningProgress } from '../../context/useLearningProgress';
+import { api } from '../../services/api';
 
 interface YouTubePlayerInstance {
   getCurrentTime: () => number;
@@ -105,29 +107,42 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   const youtubeIframeRef = useRef<HTMLIFrameElement>(null);
   const youtubePlayerRef = useRef<YouTubePlayerInstance | null>(null);
 
-  // Persistent user notes for this specific topic
-  const notesStorageKey = `vidyapath_notes_${topic.id}`;
-  const [userNotes, setUserNotes] = useState<string>(() => {
+  const {
+    backendUserId,
+    checkedObjectives: allCheckedObjectives,
+    toggleTopicObjective,
+  } = useLearningProgress();
+
+  // Persistent user notes for this specific topic (scoped per user locally + synced with Neon backend)
+  const notesStorageKey = backendUserId
+    ? `vidyapath_notes_${backendUserId}_${topic.id}`
+    : `vidyapath_notes_${topic.id}`;
+  const [userNotes, setUserNotesState] = useState<string>(() => {
     try {
-      return localStorage.getItem(notesStorageKey) || '';
+      return localStorage.getItem(notesStorageKey) || localStorage.getItem(`vidyapath_notes_${topic.id}`) || '';
     } catch {
       return '';
     }
   });
+  const notesDirtyRef = useRef(false);
+  const latestNotesRef = useRef(userNotes);
+  const notesSyncTimerRef = useRef<number | null>(null);
 
-  // Persistent checked objectives
-  const objectivesStorageKey = `vidyapath_obj_${topic.id}`;
-  const [checkedObjectives, setCheckedObjectives] = useState<Record<number, boolean>>(() => {
-    try {
-      const saved = localStorage.getItem(objectivesStorageKey);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const setUserNotes = (value: React.SetStateAction<string>) => {
+    notesDirtyRef.current = true;
+    setUserNotesState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      latestNotesRef.current = next;
+      return next;
+    });
+  };
+
+  // Sync checked objectives from context (persisted across devices in Neon)
+  const checkedObjectives = allCheckedObjectives[topic.id] || {};
 
   // Sync notes to local storage
   useEffect(() => {
+    latestNotesRef.current = userNotes;
     try {
       localStorage.setItem(notesStorageKey, userNotes);
     } catch {
@@ -135,14 +150,64 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     }
   }, [userNotes, notesStorageKey]);
 
-  // Sync objectives to local storage
+  // Hydrate personal topic notes from backend when logged in
   useEffect(() => {
-    try {
-      localStorage.setItem(objectivesStorageKey, JSON.stringify(checkedObjectives));
-    } catch {
-      // storage unavailable
+    if (!backendUserId) return;
+    let cancelled = false;
+    notesDirtyRef.current = false;
+
+    api.notes
+      .getNote(backendUserId, topic.id)
+      .then((remote) => {
+        if (cancelled || notesDirtyRef.current) return;
+        if (remote && typeof remote.content === 'string') {
+          setUserNotesState(remote.content);
+          latestNotesRef.current = remote.content;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [backendUserId, topic.id]);
+
+  // Debounced + pagehide keepalive save for personal topic notes
+  useEffect(() => {
+    if (!backendUserId || !notesDirtyRef.current) return;
+
+    if (notesSyncTimerRef.current !== null) {
+      window.clearTimeout(notesSyncTimerRef.current);
     }
-  }, [checkedObjectives, objectivesStorageKey]);
+    notesSyncTimerRef.current = window.setTimeout(() => {
+      notesSyncTimerRef.current = null;
+      notesDirtyRef.current = false;
+      api.notes.saveNote(backendUserId, topic.id, userNotes).catch(() => {
+        notesDirtyRef.current = true;
+      });
+    }, 350);
+
+    return () => {
+      if (notesSyncTimerRef.current !== null) {
+        window.clearTimeout(notesSyncTimerRef.current);
+        notesSyncTimerRef.current = null;
+      }
+    };
+  }, [backendUserId, topic.id, userNotes]);
+
+  useEffect(() => {
+    if (!backendUserId) return;
+    const flushNotes = () => {
+      if (!notesDirtyRef.current) return;
+      notesDirtyRef.current = false;
+      api.notes.saveNote(backendUserId, topic.id, latestNotesRef.current, { keepalive: true }).catch(() => {});
+    };
+    window.addEventListener('pagehide', flushNotes);
+    return () => {
+      window.removeEventListener('pagehide', flushNotes);
+      flushNotes();
+    };
+  }, [backendUserId, topic.id]);
 
   // Fullscreen event listener
   useEffect(() => {
@@ -340,10 +405,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
   // Toggle objective checkbox
   const handleToggleObjective = (index: number) => {
-    setCheckedObjectives((prev) => ({
-      ...prev,
-      [index]: !prev[index],
-    }));
+    toggleTopicObjective(topic.id, index);
   };
 
   // Copy share link

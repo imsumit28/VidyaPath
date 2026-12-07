@@ -664,6 +664,168 @@ class DataStore {
   getFeedbacks(): FeedbackSubmissionRecord[] {
     return this.data.feedbacks;
   }
+
+  // Fresh Postgres-aware operations so multi-device logins and multiple instances
+  // always read/write authoritative Neon rows rather than stale memory caches.
+  async getUserFresh(id: string): Promise<UserProfile | undefined> {
+    if (this.storageMode === 'postgres' && this.pool) {
+      await this.flushPendingWrites();
+      const res = await this.pool.query(
+        'SELECT id, name, username, class_level, role, enrolled_subjects, created_at, last_login_at FROM vp_users WHERE id = $1',
+        [id],
+      );
+      const row = res.rows[0];
+      if (row) {
+        const user: UserProfile = {
+          id: String(row.id),
+          name: String(row.name),
+          username: String(row.username),
+          classLevel: String(row.class_level) as ClassId,
+          role: row.role as UserProfile['role'],
+          enrolledSubjects: Array.isArray(row.enrolled_subjects) ? row.enrolled_subjects : [],
+          createdAt: String(row.created_at),
+          lastLoginAt: String(row.last_login_at),
+        };
+        this.data.users[user.id] = user;
+        return user;
+      }
+      return undefined;
+    }
+    return this.getUser(id);
+  }
+
+  async getCredentialFresh(username: string) {
+    const key = username.toLowerCase();
+    if (this.storageMode === 'postgres' && this.pool) {
+      await this.flushPendingWrites();
+      const res = await this.pool.query(
+        'SELECT username, user_id, salt, password_hash FROM vp_credentials WHERE username = $1',
+        [key],
+      );
+      const row = res.rows[0];
+      if (row) {
+        const cred = {
+          userId: String(row.user_id),
+          salt: String(row.salt),
+          passwordHash: String(row.password_hash),
+        };
+        this.data.credentials[key] = cred;
+        return cred;
+      }
+      return undefined;
+    }
+    return this.getCredential(key);
+  }
+
+  async getSessionFresh(tokenHash: string) {
+    if (this.storageMode === 'postgres' && this.pool) {
+      await this.flushPendingWrites();
+      const res = await this.pool.query(
+        'SELECT token_hash, user_id, expires_at FROM vp_sessions WHERE token_hash = $1',
+        [tokenHash],
+      );
+      const row = res.rows[0];
+      if (!row) return undefined;
+      const expiresAt = String(row.expires_at);
+      if (Date.parse(expiresAt) <= Date.now()) {
+        delete this.data.sessions[tokenHash];
+        await this.pool.query('DELETE FROM vp_sessions WHERE token_hash = $1', [tokenHash]);
+        return undefined;
+      }
+      const session = { userId: String(row.user_id), expiresAt };
+      this.data.sessions[tokenHash] = session;
+      return session;
+    }
+    return this.getSession(tokenHash);
+  }
+
+  async getProgressFresh(userId: string): Promise<UserProgressData> {
+    if (this.storageMode === 'postgres' && this.pool) {
+      await this.flushPendingWrites();
+      const res = await this.pool.query('SELECT payload FROM vp_progress WHERE user_id = $1', [userId]);
+      if (res.rows[0]?.payload) {
+        const remote = res.rows[0].payload as UserProgressData;
+        this.data.progress[userId] = remote;
+        return remote;
+      }
+      const user = await this.getUserFresh(userId);
+      const created: UserProgressData = {
+        userId,
+        completedTopics: [],
+        activeClass: user?.classLevel || '10',
+        quizScores: {},
+        updatedAt: new Date().toISOString(),
+      };
+      this.data.progress[userId] = created;
+      await this.upsertProgressPg(this.pool, created);
+      return created;
+    }
+    return this.getProgress(userId);
+  }
+
+  async saveProgressFresh(progress: UserProgressData): Promise<UserProgressData> {
+    const saved = this.saveProgress(progress);
+    if (this.storageMode === 'postgres') {
+      await this.flushPendingWrites();
+    }
+    return saved;
+  }
+
+  async toggleTopicCompletionFresh(userId: string, topicId: string): Promise<{ completed: boolean; completedTopics: string[] }> {
+    if (this.storageMode === 'postgres') {
+      await this.getProgressFresh(userId);
+    }
+    const result = this.toggleTopicCompletion(userId, topicId);
+    if (this.storageMode === 'postgres') {
+      await this.flushPendingWrites();
+    }
+    return result;
+  }
+
+  async getNoteFresh(userId: string, topicId: string): Promise<StudyNoteRecord | undefined> {
+    const key = `${userId}_${topicId}`;
+    if (this.storageMode === 'postgres' && this.pool) {
+      await this.flushPendingWrites();
+      const res = await this.pool.query(
+        'SELECT id, user_id, topic_id, content, updated_at FROM vp_notes WHERE note_key = $1',
+        [key],
+      );
+      const row = res.rows[0];
+      if (!row) return undefined;
+      const record: StudyNoteRecord = {
+        id: String(row.id),
+        userId: String(row.user_id),
+        topicId: String(row.topic_id),
+        content: String(row.content),
+        updatedAt: String(row.updated_at),
+      };
+      this.data.notes[key] = record;
+      return record;
+    }
+    return this.getNote(userId, topicId);
+  }
+
+  async saveNoteFresh(userId: string, topicId: string, content: string): Promise<StudyNoteRecord> {
+    if (this.storageMode === 'postgres') {
+      await this.getNoteFresh(userId, topicId);
+    }
+    const saved = this.saveNote(userId, topicId, content);
+    if (this.storageMode === 'postgres') {
+      await this.flushPendingWrites();
+    }
+    return saved;
+  }
+
+  async deleteNoteFresh(userId: string, topicId: string): Promise<boolean> {
+    if (this.storageMode === 'postgres') {
+      await this.getNoteFresh(userId, topicId);
+    }
+    const deleted = this.deleteNote(userId, topicId);
+    if (this.storageMode === 'postgres') {
+      await this.flushPendingWrites();
+    }
+    return deleted;
+  }
 }
 
 export const store = new DataStore();

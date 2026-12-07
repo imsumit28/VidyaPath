@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -28,17 +28,12 @@ export const TopicLearningPage: React.FC = () => {
   }>();
 
   const navigate = useNavigate();
-  const [learningMode, setLearningMode] = useState<'video' | 'text'>(() => {
-    try {
-      return localStorage.getItem('vidyapath_learning_mode') === 'text' ? 'text' : 'video';
-    } catch {
-      return 'video';
-    }
-  });
   const {
     isTopicCompleted,
     toggleTopicCompletion,
     recordTopicVisit,
+    learningMode,
+    setLearningMode,
   } = useLearningProgress();
 
   const activeClassId = (classId as ClassId) || '10';
@@ -134,11 +129,6 @@ export const TopicLearningPage: React.FC = () => {
   const isCompleted = isTopicCompleted(currentTopic.id);
   const chooseLearningMode = (mode: 'video' | 'text') => {
     setLearningMode(mode);
-    try {
-      localStorage.setItem('vidyapath_learning_mode', mode);
-    } catch {
-      // Keep the current selection for this page if storage is unavailable.
-    }
   };
 
   const handleToggleCompleted = () => {

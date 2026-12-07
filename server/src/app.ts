@@ -12,6 +12,7 @@ const CLIENT_DIST_DIR = path.resolve(__dirname, '../../../client/dist');
 
 export const createApp = () => {
   const app = express();
+  app.set('trust proxy', 1);
 
   // Basic CORS configuration for local client and preview origins
   app.use(

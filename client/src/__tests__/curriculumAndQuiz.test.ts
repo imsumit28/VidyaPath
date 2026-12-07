@@ -18,6 +18,7 @@ import {
   applyStudyActivity,
   getEffectiveStreak,
 } from '../utils/studyStreak.ts';
+import { reconcileRemoteProgress } from '../utils/progressSync.ts';
 import type { ClassId, QuizQuestion, Topic } from '../types/index.ts';
 
 test('shuffleQuestionOptions preserves correct answer and removes Option-A bias', () => {
@@ -330,4 +331,76 @@ test('all 384 chapters resolve to valid quizzes without anchor meta-questions', 
       }
     }
   }
+});
+
+test('reconcileRemoteProgress syncs across devices cleanly including uncompletes, resets, and offline edits', () => {
+  const emptyLocal = {
+    completedTopics: [],
+    activeClass: '10' as ClassId,
+    quizScores: {},
+    recentlyViewed: [],
+    recommendationFeedback: {},
+    reviewItems: {},
+    studyPlan: { examDate: '', dailyMinutes: 60 },
+    studyStreak: EMPTY_STUDY_STREAK,
+    learningMode: 'video' as const,
+    checkedObjectives: {},
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+
+  // 1. Fresh Device B login loads all remote state including text learningMode & checked objectives
+  const freshLogin = reconcileRemoteProgress({
+    local: emptyLocal,
+    remote: {
+      completedTopics: ['top-10-math-1-1'],
+      activeClass: '11',
+      learningMode: 'text',
+      checkedObjectives: { 'top-10-math-1-1': { 0: true } },
+      quizScores: {
+        'quiz-1': { quizId: 'quiz-1', score: 8, total: 10, percentage: 80, date: '2026-12-07T12:00:00.000Z' },
+      },
+      updatedAt: '2026-12-07T12:00:00.000Z',
+    },
+    localDirtyAtMs: 0,
+    sameAccountCached: false,
+  });
+  assert.equal(freshLogin.shouldPushToServer, false);
+  assert.deepEqual(freshLogin.next.completedTopics, ['top-10-math-1-1']);
+  assert.equal(freshLogin.next.activeClass, '11');
+  assert.equal(freshLogin.next.learningMode, 'text');
+  assert.equal(freshLogin.next.checkedObjectives['top-10-math-1-1']?.[0], true);
+
+  // 2. Remote uncomplete / reset on Device B does NOT get overwritten by stale Device A local cache
+  const afterRemoteReset = reconcileRemoteProgress({
+    local: {
+      ...emptyLocal,
+      completedTopics: ['top-10-math-1-1', 'top-10-sci-1-1'],
+    },
+    remote: {
+      completedTopics: [],
+      quizScores: {},
+      updatedAt: '2026-12-07T14:00:00.000Z',
+    },
+    localDirtyAtMs: 0,
+    sameAccountCached: true,
+  });
+  assert.equal(afterRemoteReset.shouldPushToServer, false);
+  assert.deepEqual(afterRemoteReset.next.completedTopics, []);
+
+  // 3. Offline local edit on Device A (newer dirty timestamp) merges and flags push to server
+  const offlineDirty = reconcileRemoteProgress({
+    local: {
+      ...emptyLocal,
+      completedTopics: ['top-10-sci-1-2'],
+      learningMode: 'text',
+    },
+    remote: {
+      completedTopics: ['top-10-math-1-1'],
+      updatedAt: '2026-12-07T12:00:00.000Z',
+    },
+    localDirtyAtMs: Date.parse('2026-12-07T15:00:00.000Z'),
+    sameAccountCached: true,
+  });
+  assert.equal(offlineDirty.shouldPushToServer, true);
+  assert.deepEqual(offlineDirty.next.completedTopics.sort(), ['top-10-math-1-1', 'top-10-sci-1-2']);
 });

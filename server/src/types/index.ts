@@ -48,6 +48,8 @@ export interface UserProgressData {
     lastActiveDate: string;
     activeDates: string[];
   };
+  learningMode?: 'video' | 'text';
+  checkedObjectives?: Record<string, Record<number, boolean>>;
   updatedAt: string;
 }
 

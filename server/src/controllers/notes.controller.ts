@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { store } from '../store/dataStore.js';
 import type { ApiResponse, StudyNoteRecord } from '../types/index.js';
 
-export const getNote = (req: Request, res: Response<ApiResponse<StudyNoteRecord | null>>) => {
+export const getNote = async (req: Request, res: Response<ApiResponse<StudyNoteRecord | null>>) => {
   const userId = String(req.params.userId || '');
   const topicId = String(req.params.topicId || '');
 
@@ -13,14 +13,14 @@ export const getNote = (req: Request, res: Response<ApiResponse<StudyNoteRecord 
     });
   }
 
-  const note = store.getNote(userId, topicId);
+  const note = await store.getNoteFresh(userId, topicId);
   return res.json({
     success: true,
     data: note || null,
   });
 };
 
-export const saveNote = (req: Request, res: Response<ApiResponse<StudyNoteRecord>>) => {
+export const saveNote = async (req: Request, res: Response<ApiResponse<StudyNoteRecord>>) => {
   const userId = String(req.params.userId || '');
   const topicId = String(req.params.topicId || '');
   const { content } = req.body;
@@ -32,7 +32,7 @@ export const saveNote = (req: Request, res: Response<ApiResponse<StudyNoteRecord
     });
   }
 
-  const saved = store.saveNote(userId, topicId, content || '');
+  const saved = await store.saveNoteFresh(userId, topicId, content || '');
   return res.json({
     success: true,
     message: 'Note saved successfully',
@@ -40,7 +40,7 @@ export const saveNote = (req: Request, res: Response<ApiResponse<StudyNoteRecord
   });
 };
 
-export const deleteNote = (req: Request, res: Response<ApiResponse<null>>) => {
+export const deleteNote = async (req: Request, res: Response<ApiResponse<null>>) => {
   const userId = String(req.params.userId || '');
   const topicId = String(req.params.topicId || '');
 
@@ -51,7 +51,7 @@ export const deleteNote = (req: Request, res: Response<ApiResponse<null>>) => {
     });
   }
 
-  const deleted = store.deleteNote(userId, topicId);
+  const deleted = await store.deleteNoteFresh(userId, topicId);
   return res.json({
     success: true,
     message: deleted ? 'Note deleted successfully' : 'Note did not exist',

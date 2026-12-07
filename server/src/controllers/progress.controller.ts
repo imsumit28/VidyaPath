@@ -3,7 +3,7 @@ import { store } from '../store/dataStore.js';
 import type { ApiResponse, UserProgressData } from '../types/index.js';
 import type { SessionRequest } from '../middleware/requireSession.js';
 
-export const getProgress = (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
+export const getProgress = async (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
   const userId = String(req.authUserId || '');
 
   if (!userId) {
@@ -13,14 +13,14 @@ export const getProgress = (req: SessionRequest, res: Response<ApiResponse<UserP
     });
   }
 
-  const progress = store.getProgress(userId);
+  const progress = await store.getProgressFresh(userId);
   return res.json({
     success: true,
     data: progress,
   });
 };
 
-export const toggleTopic = (req: SessionRequest, res: Response<ApiResponse<any>>) => {
+export const toggleTopic = async (req: SessionRequest, res: Response<ApiResponse<any>>) => {
   const { topicId } = req.body;
   const userId = req.authUserId;
 
@@ -31,7 +31,7 @@ export const toggleTopic = (req: SessionRequest, res: Response<ApiResponse<any>>
     });
   }
 
-  const result = store.toggleTopicCompletion(String(userId), String(topicId));
+  const result = await store.toggleTopicCompletionFresh(String(userId), String(topicId));
   return res.json({
     success: true,
     message: result.completed ? 'Topic marked complete' : 'Topic marked incomplete',
@@ -39,7 +39,7 @@ export const toggleTopic = (req: SessionRequest, res: Response<ApiResponse<any>>
   });
 };
 
-export const syncProgress = (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
+export const syncProgress = async (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
   const progressData: UserProgressData = { ...req.body, userId: req.authUserId };
 
   if (!progressData?.userId) {
@@ -49,7 +49,7 @@ export const syncProgress = (req: SessionRequest, res: Response<ApiResponse<User
     });
   }
 
-  const saved = store.saveProgress(progressData);
+  const saved = await store.saveProgressFresh(progressData);
   return res.json({
     success: true,
     message: 'Progress synchronized with server',
@@ -57,7 +57,7 @@ export const syncProgress = (req: SessionRequest, res: Response<ApiResponse<User
   });
 };
 
-export const resetProgress = (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
+export const resetProgress = async (req: SessionRequest, res: Response<ApiResponse<UserProgressData>>) => {
   const userId = String(req.authUserId || '');
 
   if (!userId) {
@@ -72,10 +72,14 @@ export const resetProgress = (req: SessionRequest, res: Response<ApiResponse<Use
     completedTopics: [],
     activeClass: '10',
     quizScores: {},
+    recentlyViewed: [],
+    recommendationFeedback: {},
+    reviewItems: {},
+    checkedObjectives: {},
     updatedAt: new Date().toISOString(),
   };
 
-  const saved = store.saveProgress(resetData);
+  const saved = await store.saveProgressFresh(resetData);
   return res.json({
     success: true,
     message: 'Progress reset successfully',

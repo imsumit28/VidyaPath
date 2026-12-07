@@ -187,6 +187,94 @@ test('POST /api/progress/sync requires session and persists quiz scores and stud
   assert.deepEqual(getBody.data.studyPlan?.weakSubjects, ['mathematics']);
 });
 
+test('progress, learningMode, checkedObjectives, and topic notes persist across separate device logins', async () => {
+  const app = createApp();
+  const username = `crossdev_${Date.now()}`;
+  const password = 'StrongCrossDevicePassword123';
+
+  // Device A: Register & sync progress + personal note
+  const regRes = await dispatch(app, 'POST', '/api/auth/register', {
+    username,
+    password,
+    name: 'Device Switch Student',
+    classLevel: '10',
+  });
+  assert.equal(regRes.status, 201);
+  const regBody = regRes.body as { data: { id: string } };
+  const userId = regBody.data.id;
+  const deviceACookie = (Array.isArray(regRes.headers['set-cookie'])
+    ? regRes.headers['set-cookie'][0]
+    : String(regRes.headers['set-cookie'] || '')
+  ).split(';')[0];
+
+  const syncRes = await dispatch(
+    app,
+    'POST',
+    '/api/progress/sync',
+    {
+      userId,
+      completedTopics: ['top-10-math-1-1', 'top-10-sci-1-1'],
+      activeClass: '10',
+      quizScores: {
+        'quiz-10-math-real-numbers': {
+          score: 9,
+          total: 10,
+          percentage: 90,
+          date: new Date().toISOString(),
+        },
+      },
+      learningMode: 'text',
+      checkedObjectives: { 'top-10-math-1-1': { 0: true, 1: true } },
+      updatedAt: new Date().toISOString(),
+    },
+    deviceACookie,
+  );
+  assert.equal(syncRes.status, 200);
+
+  const saveNoteRes = await dispatch(
+    app,
+    'POST',
+    `/api/notes/${userId}/top-10-math-1-1`,
+    { content: 'Remember Euclid lemma for prime divisibility' },
+    deviceACookie,
+  );
+  assert.equal(saveNoteRes.status, 200);
+
+  // Device B: Fresh login with no prior cookies or local cache
+  const loginRes = await dispatch(app, 'POST', '/api/auth/login', { username, password });
+  assert.equal(loginRes.status, 200);
+  const deviceBCookie = (Array.isArray(loginRes.headers['set-cookie'])
+    ? loginRes.headers['set-cookie'][0]
+    : String(loginRes.headers['set-cookie'] || '')
+  ).split(';')[0];
+
+  const getProgB = await dispatch(app, 'GET', `/api/progress/${userId}`, undefined, deviceBCookie);
+  assert.equal(getProgB.status, 200);
+  const progB = (getProgB.body as {
+    data: {
+      completedTopics: string[];
+      learningMode?: string;
+      checkedObjectives?: Record<string, Record<number, boolean>>;
+      quizScores: Record<string, { percentage: number }>;
+    };
+  }).data;
+  assert.deepEqual(progB.completedTopics, ['top-10-math-1-1', 'top-10-sci-1-1']);
+  assert.equal(progB.learningMode, 'text');
+  assert.equal(progB.checkedObjectives?.['top-10-math-1-1']?.[1], true);
+  assert.equal(progB.quizScores['quiz-10-math-real-numbers'].percentage, 90);
+
+  const getNoteB = await dispatch(
+    app,
+    'GET',
+    `/api/notes/${userId}/top-10-math-1-1`,
+    undefined,
+    deviceBCookie,
+  );
+  assert.equal(getNoteB.status, 200);
+  const noteB = (getNoteB.body as { data: { content: string } }).data;
+  assert.equal(noteB.content, 'Remember Euclid lemma for prime divisibility');
+});
+
 test('unhandled /api route returns 404 JSON error', async () => {
   const app = createApp();
   const res = await dispatch(app, 'GET', '/api/does-not-exist');

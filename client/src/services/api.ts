@@ -97,7 +97,7 @@ export const api = {
   // Learning Progress
   progress: {
     async getProgress(userId: string) {
-      return request<any>(`/progress/${userId}`);
+      return request<any>(`/progress/${userId}`, { cache: 'no-store' });
     },
 
     async toggleTopic(userId: string, topicId: string) {
@@ -107,9 +107,10 @@ export const api = {
       });
     },
 
-    async syncProgress(progressData: any) {
+    async syncProgress(progressData: any, options: { keepalive?: boolean } = {}) {
       return request<any>('/progress/sync', {
         method: 'POST',
+        keepalive: Boolean(options.keepalive),
         body: JSON.stringify(progressData),
       });
     },
@@ -155,12 +156,15 @@ export const api = {
   // Study Scratchpad Notes
   notes: {
     async getNote(userId: string, topicId: string) {
-      return request<{ content: string; updatedAt: string }>(`/notes/${userId}/${topicId}`);
+      return request<{ content: string; updatedAt: string }>(`/notes/${userId}/${topicId}`, {
+        cache: 'no-store',
+      });
     },
 
-    async saveNote(userId: string, topicId: string, content: string) {
+    async saveNote(userId: string, topicId: string, content: string, options: { keepalive?: boolean } = {}) {
       return request<any>(`/notes/${userId}/${topicId}`, {
         method: 'POST',
+        keepalive: Boolean(options.keepalive),
         body: JSON.stringify({ content }),
       });
     },

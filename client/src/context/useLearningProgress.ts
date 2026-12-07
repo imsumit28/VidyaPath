@@ -35,8 +35,13 @@ export interface OverallLearningStats {
 export interface LearningProgressContextType {
   isLoggedIn: boolean;
   authLoading: boolean;
+  backendUserId: string;
+  learningMode: 'video' | 'text';
+  setLearningMode: (mode: 'video' | 'text') => void;
+  checkedObjectives: Record<string, Record<number, boolean>>;
+  toggleTopicObjective: (topicId: string, objectiveIndex: number) => void;
   loginStudent: (name: string, classId: ClassId, credentials: { username: string; password: string; createAccount: boolean }) => Promise<void>;
-  logoutStudent: () => void;
+  logoutStudent: () => Promise<void>;
   completedTopicIds: Set<string>;
   toggleTopicCompletion: (topicId: string) => boolean;
   isTopicCompleted: (topicId: string) => boolean;
