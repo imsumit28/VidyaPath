@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { Pool } from 'pg';
 import type {
+  ClassId,
   UserProfile,
   UserProgressData,
   StudyNoteRecord,
@@ -84,9 +86,288 @@ const initialData: StoreSchema = {
 
 class DataStore {
   private data: StoreSchema;
+  private pool: Pool | null = null;
+  private storageMode: 'json' | 'postgres' = 'json';
+  private writeQueue: Promise<void> = Promise.resolve();
 
   constructor() {
     this.data = this.load();
+  }
+
+  getStorageBackend(): 'json' | 'postgres' {
+    return this.storageMode;
+  }
+
+  /**
+   * Connects to Neon PostgreSQL when DATABASE_URL is configured (skipped in test mode),
+   * ensures required tables exist, and hydrates the in-memory store.
+   * Falls back to server/data/store.json when DATABASE_URL is unset.
+   */
+  async initDatabase(connectionString = process.env.DATABASE_URL?.trim()): Promise<'json' | 'postgres'> {
+    if (!connectionString || process.env.NODE_ENV === 'test') {
+      this.storageMode = 'json';
+      return this.storageMode;
+    }
+
+    const pool = new Pool({
+      connectionString,
+      max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 15_000,
+    });
+
+    await pool.query('SELECT 1');
+    await this.ensurePostgresSchema(pool);
+    this.pool = pool;
+    this.storageMode = 'postgres';
+    await this.hydrateFromPostgres(pool);
+    return this.storageMode;
+  }
+
+  private async ensurePostgresSchema(pool: Pool): Promise<void> {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS vp_users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        username TEXT NOT NULL UNIQUE,
+        class_level TEXT NOT NULL,
+        role TEXT NOT NULL,
+        enrolled_subjects JSONB NOT NULL DEFAULT '[]'::jsonb,
+        created_at TEXT NOT NULL,
+        last_login_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS vp_credentials (
+        username TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        password_hash TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS vp_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS vp_progress (
+        user_id TEXT PRIMARY KEY,
+        payload JSONB NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS vp_notes (
+        note_key TEXT PRIMARY KEY,
+        id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        topic_id TEXT NOT NULL,
+        content TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS vp_feedbacks (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        user_type TEXT NOT NULL,
+        class_level TEXT NOT NULL,
+        difficulty TEXT NOT NULL,
+        suggestions TEXT NOT NULL,
+        submitted_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS vp_meta (
+        meta_key TEXT PRIMARY KEY,
+        value JSONB NOT NULL
+      );
+    `);
+  }
+
+  private async hydrateFromPostgres(pool: Pool): Promise<void> {
+    const [usersRes, credsRes, sessionsRes, progressRes, notesRes, feedbackRes, metaRes] = await Promise.all([
+      pool.query('SELECT id, name, username, class_level, role, enrolled_subjects, created_at, last_login_at FROM vp_users'),
+      pool.query('SELECT username, user_id, salt, password_hash FROM vp_credentials'),
+      pool.query('SELECT token_hash, user_id, expires_at FROM vp_sessions'),
+      pool.query('SELECT user_id, payload FROM vp_progress'),
+      pool.query('SELECT note_key, id, user_id, topic_id, content, updated_at FROM vp_notes'),
+      pool.query('SELECT id, name, user_type, class_level, difficulty, suggestions, submitted_at FROM vp_feedbacks ORDER BY submitted_at DESC'),
+      pool.query("SELECT meta_key, value FROM vp_meta WHERE meta_key = 'tutorUsage'"),
+    ]);
+
+    if (usersRes.rowCount === 0 && feedbackRes.rowCount === 0) {
+      this.data = JSON.parse(JSON.stringify(initialData)) as StoreSchema;
+      for (const user of Object.values(this.data.users)) {
+        await this.upsertUserPg(pool, user);
+      }
+      for (const prog of Object.values(this.data.progress)) {
+        await this.upsertProgressPg(pool, prog);
+      }
+      for (const fb of this.data.feedbacks) {
+        await this.insertFeedbackPg(pool, fb);
+      }
+      await this.upsertTutorUsagePg(pool, this.data.tutorUsage);
+      return;
+    }
+
+    const hydrated: StoreSchema = {
+      users: {},
+      progress: {},
+      notes: {},
+      feedbacks: [],
+      credentials: {},
+      sessions: {},
+      tutorUsage: { day: new Date().toISOString().slice(0, 10), total: 0, clients: {} },
+    };
+
+    for (const row of usersRes.rows) {
+      hydrated.users[row.id] = {
+        id: String(row.id),
+        name: String(row.name),
+        username: String(row.username),
+        classLevel: String(row.class_level) as ClassId,
+        role: row.role as UserProfile['role'],
+        enrolledSubjects: Array.isArray(row.enrolled_subjects) ? row.enrolled_subjects : [],
+        createdAt: String(row.created_at),
+        lastLoginAt: String(row.last_login_at),
+      };
+    }
+
+    for (const row of credsRes.rows) {
+      hydrated.credentials[String(row.username)] = {
+        userId: String(row.user_id),
+        salt: String(row.salt),
+        passwordHash: String(row.password_hash),
+      };
+    }
+
+    const nowMs = Date.now();
+    const expiredHashes: string[] = [];
+    for (const row of sessionsRes.rows) {
+      const expiresAt = String(row.expires_at);
+      if (Date.parse(expiresAt) <= nowMs) {
+        expiredHashes.push(String(row.token_hash));
+      } else {
+        hydrated.sessions[String(row.token_hash)] = {
+          userId: String(row.user_id),
+          expiresAt,
+        };
+      }
+    }
+    if (expiredHashes.length > 0) {
+      await pool.query('DELETE FROM vp_sessions WHERE token_hash = ANY($1::text[])', [expiredHashes]);
+    }
+
+    for (const row of progressRes.rows) {
+      hydrated.progress[String(row.user_id)] = row.payload as UserProgressData;
+    }
+
+    for (const row of notesRes.rows) {
+      hydrated.notes[String(row.note_key)] = {
+        id: String(row.id),
+        userId: String(row.user_id),
+        topicId: String(row.topic_id),
+        content: String(row.content),
+        updatedAt: String(row.updated_at),
+      };
+    }
+
+    hydrated.feedbacks = feedbackRes.rows.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      userType: row.user_type as FeedbackSubmissionRecord['userType'],
+      classLevel: String(row.class_level),
+      difficulty: String(row.difficulty),
+      suggestions: String(row.suggestions),
+      submittedAt: String(row.submitted_at),
+    }));
+
+    if (metaRes.rows[0]?.value) {
+      hydrated.tutorUsage = metaRes.rows[0].value as StoreSchema['tutorUsage'];
+    }
+
+    this.data = hydrated;
+  }
+
+  private queuePgWrite(task: (pool: Pool) => Promise<void>): void {
+    const activePool = this.pool;
+    if (!activePool || this.storageMode !== 'postgres') return;
+    this.writeQueue = this.writeQueue
+      .then(() => task(activePool))
+      .catch((err) => {
+        console.warn('[DataStore] Failed to persist write to Postgres:', err);
+      });
+  }
+
+  async flushPendingWrites(): Promise<void> {
+    await this.writeQueue;
+  }
+
+  async closeDatabase(): Promise<void> {
+    await this.flushPendingWrites();
+    if (this.pool) {
+      await this.pool.end();
+      this.pool = null;
+    }
+  }
+
+  private async upsertUserPg(pool: Pool, user: UserProfile): Promise<void> {
+    await pool.query(
+      `INSERT INTO vp_users (id, name, username, class_level, role, enrolled_subjects, created_at, last_login_at)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         username = EXCLUDED.username,
+         class_level = EXCLUDED.class_level,
+         role = EXCLUDED.role,
+         enrolled_subjects = EXCLUDED.enrolled_subjects,
+         last_login_at = EXCLUDED.last_login_at`,
+      [
+        user.id,
+        user.name,
+        user.username,
+        user.classLevel,
+        user.role,
+        JSON.stringify(user.enrolledSubjects || []),
+        user.createdAt,
+        user.lastLoginAt,
+      ],
+    );
+  }
+
+  private async upsertProgressPg(pool: Pool, progress: UserProgressData): Promise<void> {
+    await pool.query(
+      `INSERT INTO vp_progress (user_id, payload, updated_at)
+       VALUES ($1, $2::jsonb, $3)
+       ON CONFLICT (user_id) DO UPDATE SET
+         payload = EXCLUDED.payload,
+         updated_at = EXCLUDED.updated_at`,
+      [progress.userId, JSON.stringify(progress), progress.updatedAt],
+    );
+  }
+
+  private async insertFeedbackPg(pool: Pool, record: FeedbackSubmissionRecord): Promise<void> {
+    await pool.query(
+      `INSERT INTO vp_feedbacks (id, name, user_type, class_level, difficulty, suggestions, submitted_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        record.id,
+        record.name,
+        record.userType,
+        record.classLevel,
+        record.difficulty,
+        record.suggestions,
+        record.submittedAt,
+      ],
+    );
+  }
+
+  private async upsertTutorUsagePg(pool: Pool, usage: StoreSchema['tutorUsage']): Promise<void> {
+    await pool.query(
+      `INSERT INTO vp_meta (meta_key, value)
+       VALUES ('tutorUsage', $1::jsonb)
+       ON CONFLICT (meta_key) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify(usage)],
+    );
   }
 
   private load(): StoreSchema {
@@ -112,6 +393,7 @@ class DataStore {
   }
 
   private persist() {
+    if (this.storageMode === 'postgres') return;
     try {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -136,13 +418,35 @@ class DataStore {
   }
 
   saveCredential(username: string, credential: StoreSchema['credentials'][string]) {
-    this.data.credentials[username.toLowerCase()] = credential;
+    const key = username.toLowerCase();
+    this.data.credentials[key] = credential;
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await pool.query(
+        `INSERT INTO vp_credentials (username, user_id, salt, password_hash)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (username) DO UPDATE SET
+           user_id = EXCLUDED.user_id,
+           salt = EXCLUDED.salt,
+           password_hash = EXCLUDED.password_hash`,
+        [key, credential.userId, credential.salt, credential.passwordHash],
+      );
+    });
   }
 
   saveSession(tokenHash: string, session: StoreSchema['sessions'][string]) {
     this.data.sessions[tokenHash] = session;
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await pool.query(
+        `INSERT INTO vp_sessions (token_hash, user_id, expires_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (token_hash) DO UPDATE SET
+           user_id = EXCLUDED.user_id,
+           expires_at = EXCLUDED.expires_at`,
+        [tokenHash, session.userId, session.expiresAt],
+      );
+    });
   }
 
   getSession(tokenHash: string) {
@@ -150,6 +454,9 @@ class DataStore {
     if (session && Date.parse(session.expiresAt) <= Date.now()) {
       delete this.data.sessions[tokenHash];
       this.persist();
+      this.queuePgWrite(async (pool) => {
+        await pool.query('DELETE FROM vp_sessions WHERE token_hash = $1', [tokenHash]);
+      });
       return undefined;
     }
     return session;
@@ -158,6 +465,9 @@ class DataStore {
   deleteSession(tokenHash: string) {
     delete this.data.sessions[tokenHash];
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await pool.query('DELETE FROM vp_sessions WHERE token_hash = $1', [tokenHash]);
+    });
   }
 
   reserveTutorUsage(clientHash: string, clientDailyLimit: number, globalDailyLimit: number): { allowed: boolean; reason?: string; remaining: number } {
@@ -172,56 +482,82 @@ class DataStore {
     }
     this.data.tutorUsage.total += 1;
     this.data.tutorUsage.clients[clientHash] = clientCount + 1;
+    const usageSnapshot: StoreSchema['tutorUsage'] = {
+      day: this.data.tutorUsage.day,
+      total: this.data.tutorUsage.total,
+      clients: { ...this.data.tutorUsage.clients },
+    };
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await this.upsertTutorUsagePg(pool, usageSnapshot);
+    });
     return { allowed: true, remaining: clientDailyLimit - clientCount - 1 };
   }
 
   createUser(user: UserProfile): UserProfile {
     this.data.users[user.id] = user;
+    let createdProgress: UserProgressData | undefined;
     if (!this.data.progress[user.id]) {
-      this.data.progress[user.id] = {
+      createdProgress = {
         userId: user.id,
         completedTopics: [],
         activeClass: user.classLevel,
         quizScores: {},
         updatedAt: new Date().toISOString(),
       };
+      this.data.progress[user.id] = createdProgress;
     }
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await this.upsertUserPg(pool, user);
+      if (createdProgress) await this.upsertProgressPg(pool, createdProgress);
+    });
     return user;
   }
 
   updateUser(id: string, updates: Partial<UserProfile>): UserProfile | undefined {
     const existing = this.data.users[id];
     if (!existing) return undefined;
-    this.data.users[id] = { ...existing, ...updates };
+    const updated = { ...existing, ...updates };
+    this.data.users[id] = updated;
     this.persist();
-    return this.data.users[id];
+    this.queuePgWrite(async (pool) => {
+      await this.upsertUserPg(pool, updated);
+    });
+    return updated;
   }
 
   // Progress operations
   getProgress(userId: string): UserProgressData {
     if (!this.data.progress[userId]) {
       const user = this.data.users[userId];
-      this.data.progress[userId] = {
+      const created: UserProgressData = {
         userId,
         completedTopics: [],
         activeClass: user?.classLevel || '10',
         quizScores: {},
         updatedAt: new Date().toISOString(),
       };
+      this.data.progress[userId] = created;
       this.persist();
+      this.queuePgWrite(async (pool) => {
+        await this.upsertProgressPg(pool, created);
+      });
     }
     return this.data.progress[userId];
   }
 
   saveProgress(progress: UserProgressData): UserProgressData {
-    this.data.progress[progress.userId] = {
+    const updated: UserProgressData = {
       ...progress,
       updatedAt: new Date().toISOString(),
     };
+    this.data.progress[progress.userId] = updated;
     this.persist();
-    return this.data.progress[progress.userId];
+    this.queuePgWrite(async (pool) => {
+      await this.upsertProgressPg(pool, updated);
+    });
+    return updated;
   }
 
   toggleTopicCompletion(userId: string, topicId: string): { completed: boolean; completedTopics: string[] } {
@@ -237,7 +573,11 @@ class DataStore {
       completed = true;
     }
     p.updatedAt = new Date().toISOString();
+    const snapshot = { ...p, completedTopics: [...p.completedTopics] };
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await this.upsertProgressPg(pool, snapshot);
+    });
     return { completed, completedTopics: p.completedTopics };
   }
 
@@ -256,7 +596,11 @@ class DataStore {
       date: new Date().toISOString(),
     };
     p.updatedAt = new Date().toISOString();
+    const snapshot = { ...p, quizScores: { ...p.quizScores } };
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await this.upsertProgressPg(pool, snapshot);
+    });
     return { score, total, percentage };
   }
 
@@ -276,6 +620,16 @@ class DataStore {
     };
     this.data.notes[key] = record;
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await pool.query(
+        `INSERT INTO vp_notes (note_key, id, user_id, topic_id, content, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (note_key) DO UPDATE SET
+           content = EXCLUDED.content,
+           updated_at = EXCLUDED.updated_at`,
+        [key, record.id, record.userId, record.topicId, record.content, record.updatedAt],
+      );
+    });
     return record;
   }
 
@@ -284,6 +638,9 @@ class DataStore {
     if (this.data.notes[key]) {
       delete this.data.notes[key];
       this.persist();
+      this.queuePgWrite(async (pool) => {
+        await pool.query('DELETE FROM vp_notes WHERE note_key = $1', [key]);
+      });
       return true;
     }
     return false;
@@ -298,6 +655,9 @@ class DataStore {
     };
     this.data.feedbacks.unshift(record);
     this.persist();
+    this.queuePgWrite(async (pool) => {
+      await this.insertFeedbackPg(pool, record);
+    });
     return record;
   }
 

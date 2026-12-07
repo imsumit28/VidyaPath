@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { store } from '../store/dataStore.js';
 
 const router = Router();
 
@@ -8,6 +9,7 @@ router.get('/', (_req, res) => {
     status: 'healthy',
     name: 'VidyaPath API Server',
     version: '1.0.0',
+    storage: store.getStorageBackend(),
     timestamp: new Date().toISOString(),
     uptimeSeconds: Math.floor(process.uptime()),
     environment: process.env.NODE_ENV || 'development',
