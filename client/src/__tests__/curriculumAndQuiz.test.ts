@@ -237,3 +237,97 @@ test('applyStudyActivity and getEffectiveStreak handle consecutive days, same-da
   assert.equal(expiredView.currentStreak, 0);
   assert.equal(expiredView.longestStreak, 2);
 });
+
+test('all 384 chapters and 399 topics across Classes 8-12 have complete authored text-only pedagogy without generic templates', () => {
+  const forbiddenPhrases = [
+    'serves as an essential milestone',
+    'Do not move on until you can explain',
+    'Start by defining the idea, identify the information a question gives you',
+    'Use a textbook example to explain',
+    'Use the worked examples in your class text for the exact values',
+    'Show a small worked example using numbers or expressions from your exercise',
+    ': Core Ideas',
+  ];
+
+  const grades: ClassId[] = ['8', '9', '10', '11', '12'];
+  let totalChapters = 0;
+  let totalTopics = 0;
+
+  for (const grade of grades) {
+    const subjects = CURRICULUM_DATA[grade];
+    assert.ok(subjects && subjects.length >= 4, `Class ${grade} should exist`);
+
+    for (const subject of subjects) {
+      const seenChapterIds = new Set<string>();
+      const seenTopicIds = new Set<string>();
+
+      for (const chapter of subject.chapters) {
+        totalChapters++;
+        assert.ok(!seenChapterIds.has(chapter.id), `Duplicate chapter id ${chapter.id}`);
+        seenChapterIds.add(chapter.id);
+        assert.ok(chapter.topics.length >= 1, `Chapter ${chapter.id} has no topics`);
+
+        for (const topic of chapter.topics) {
+          totalTopics++;
+          assert.ok(!seenTopicIds.has(topic.id), `Duplicate topic id ${topic.id} in ${grade} ${subject.id}`);
+          seenTopicIds.add(topic.id);
+
+          assert.ok(topic.objectives.length >= 2, `${topic.id} missing objectives`);
+          assert.ok(topic.prerequisites && topic.prerequisites.length >= 1, `${topic.id} missing prerequisites`);
+          assert.ok(topic.studyNotes.length >= 1, `${topic.id} missing studyNotes`);
+          for (const sec of topic.studyNotes) {
+            assert.ok(sec.sectionTitle.trim().length > 0, `${topic.id} has empty sectionTitle`);
+            assert.ok(sec.content.length >= 1, `${topic.id} has empty studyNote content`);
+          }
+          assert.ok(topic.workedExamples && topic.workedExamples.length >= 1, `${topic.id} missing workedExamples`);
+          for (const ex of topic.workedExamples) {
+            assert.ok(ex.steps.length >= 1, `${topic.id} workedExample missing steps`);
+            assert.ok(ex.answerCheck.trim().length > 0, `${topic.id} workedExample missing answerCheck`);
+          }
+          assert.ok(topic.commonMistakes && topic.commonMistakes.length >= 1, `${topic.id} missing commonMistakes`);
+          assert.ok(topic.practiceQuestions && topic.practiceQuestions.length >= 2, `${topic.id} missing practiceQuestions`);
+          for (const pq of topic.practiceQuestions) {
+            assert.ok(pq.question.trim().length > 0, `${topic.id} practiceQuestion empty`);
+            assert.ok(pq.hint.trim().length > 0, `${topic.id} practiceQuestion missing hint`);
+            assert.ok(pq.solution.trim().length > 0, `${topic.id} practiceQuestion missing solution`);
+          }
+          assert.ok(topic.recap && topic.recap.length >= 1, `${topic.id} missing recap`);
+
+          const serialized = JSON.stringify({
+            title: topic.title,
+            objectives: topic.objectives,
+            studyNotes: topic.studyNotes,
+            practiceQuestions: topic.practiceQuestions,
+          });
+          for (const phrase of forbiddenPhrases) {
+            assert.ok(
+              !serialized.includes(phrase),
+              `Generic template phrase "${phrase}" found in ${topic.id}`,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  assert.equal(totalChapters, 384);
+  assert.equal(totalTopics, 399);
+});
+
+test('all 384 chapters resolve to valid quizzes without anchor meta-questions', () => {
+  const grades: ClassId[] = ['8', '9', '10', '11', '12'];
+  for (const grade of grades) {
+    for (const subject of CURRICULUM_DATA[grade]) {
+      for (const chapter of subject.chapters) {
+        const quiz = getQuizForChapter(chapter, subject, grade);
+        assert.ok(quiz.questions.length >= 4, `${chapter.id} quiz ${quiz.id} has < 4 questions (${quiz.questions.length})`);
+        for (const q of quiz.questions) {
+          assert.ok(q.correctIndex >= 0 && q.correctIndex < q.options.length, `Invalid correctIndex in ${quiz.id}`);
+          assert.ok(!q.id.includes('anchor-'), `Legacy anchor filler ${q.id} in ${quiz.id}`);
+          assert.ok(!q.questionText.includes('accurately captures the chapter focus'), `Meta-filler in ${quiz.id}`);
+          assert.ok(!q.questionText.includes('Which triad of core concepts defines'), `Meta-filler in ${quiz.id}`);
+        }
+      }
+    }
+  }
+});

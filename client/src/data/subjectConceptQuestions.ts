@@ -805,6 +805,40 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         keyConcept: 'Character Transformation in Bholi',
       },
     },
+    {
+      keywords: ['diary', 'anne', 'frank', 'letter', 'lencho'],
+      question: {
+        questionText: 'In "From the Diary of Anne Frank", why did Anne decide to name her diary "Kitty"?',
+        options: [
+          'She wanted a true confidant she could trust completely since she felt unable to share deep thoughts with casual friends',
+          'Because Kitty was the name of her pet cat in Amsterdam',
+          'Her teacher Mr Keesing asked the entire class to keep pet diaries',
+          'It was a traditional Dutch surname',
+        ],
+        correctIndex: 0,
+        explanation: 'Despite having loving family and acquaintances, Anne felt lonely inside and treated Kitty as a loyal personal friend.',
+        difficulty: 'easy',
+        questionType: 'MCQ',
+        keyConcept: 'From the Diary of Anne Frank',
+      },
+    },
+    {
+      keywords: ['valli', 'madam', 'bus', 'sermon', 'benares', 'kisa'],
+      question: {
+        questionText: 'In "The Sermon at Benares", why did Gautama Buddha ask Kisa Gotami to bring mustard seeds from a house untouched by death?',
+        options: [
+          'To help her realise gently through lived experience that death is universal and inevitable for all mortals',
+          'To prepare a medicinal potion in the monastery',
+          'Because mustard seeds were rare in Benares',
+          'To test whether her neighbours were hospitable',
+        ],
+        correctIndex: 0,
+        explanation: 'Every household had lost someone beloved, leading Kisa Gotami to overcome selfish grief and understand mortality.',
+        difficulty: 'medium',
+        questionType: 'Competency',
+        keyConcept: 'Universality of Death (Sermon at Benares)',
+      },
+    },
   ],
   '10-social-science': [
     {
@@ -841,6 +875,23 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         difficulty: 'medium',
         questionType: 'Competency',
         keyConcept: 'Decentralisation & Federalism',
+      },
+    },
+    {
+      keywords: ['money', 'credit', 'sector', 'development', 'globalisation'],
+      question: {
+        questionText: 'In Economics, what does "collateral" mean when taking a formal bank loan?',
+        options: [
+          'An asset owned by the borrower (such as land, building, or deposits) pledged to the lender until the loan is repaid',
+          'The monthly interest paid in advance to the borrower',
+          'A government subsidy given exclusively to SHGs',
+          'The paper currency issued by commercial banks',
+        ],
+        correctIndex: 0,
+        explanation: 'Banks require collateral as security against default; lack of collateral often pushes poorer households toward informal moneylenders.',
+        difficulty: 'easy',
+        questionType: 'MCQ',
+        keyConcept: 'Terms of Credit & Collateral',
       },
     },
   ],
@@ -948,6 +999,18 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         keyConcept: 'First Law & Adiabatic Process',
       },
     },
+    {
+      keywords: ['gravitation', 'oscillation', 'wave', 'pendulum'],
+      question: {
+        questionText: 'For a satellite in a circular orbit near Earth’s surface, how does its escape speed v_e compare with its orbital speed v_o?',
+        options: ['v_e = v_o', 'v_e = √2 v_o', 'v_e = 2 v_o', 'v_e = v_o / √2'],
+        correctIndex: 1,
+        explanation: 'Near Earth’s surface, v_o = √(gR) and v_e = √(2gR), so v_e = √2 v_o.',
+        difficulty: 'easy',
+        questionType: 'MCQ',
+        keyConcept: 'Escape vs Orbital Velocity',
+      },
+    },
   ],
   '11-chemistry': [
     {
@@ -1041,6 +1104,18 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         keyConcept: 'C₄ Pathway (Hatch–Slack Cycle)',
       },
     },
+    {
+      keywords: ['breathing', 'body', 'excretory', 'locomotion', 'neural', 'chemical'],
+      question: {
+        questionText: 'During muscle contraction under the sliding filament model, which band of the sarcomere stays completely constant in width?',
+        options: ['I-band', 'H-zone', 'A-band', 'Sarcomere Z–Z distance'],
+        correctIndex: 2,
+        explanation: 'Thin actin filaments slide over thick myosin filaments without shrinking them, so the myosin A-band length remains unchanged.',
+        difficulty: 'medium',
+        questionType: 'MCQ',
+        keyConcept: 'Sliding Filament Theory',
+      },
+    },
   ],
   '11-english': [
     {
@@ -1094,6 +1169,23 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         keyConcept: 'Note-Making & Summary Format',
       },
     },
+    {
+      keywords: ['photograph', 'laburnum', 'voice', 'childhood', 'father', 'melon'],
+      question: {
+        questionText: 'In Walt Whitman’s "The Voice of the Rain", why does the rain compare itself to a song?',
+        options: [
+          'Both rise from an origin, wander and transform, nourish/uplift the world, and return with love whether praised or unnoticed',
+          'Both happen only during the monsoon season',
+          'Both stop permanently once heard once',
+          'Both represent noisy ocean storms',
+        ],
+        correctIndex: 0,
+        explanation: 'Rain’s cyclical journey from Earth to sky and back mirrors creative poetry returning enriched to its singer.',
+        difficulty: 'medium',
+        questionType: 'Competency',
+        keyConcept: 'The Voice of the Rain',
+      },
+    },
   ],
   '12-mathematics': [
     {
@@ -1132,6 +1224,18 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         keyConcept: 'Independent Events (Probability)',
       },
     },
+    {
+      keywords: ['integral', 'differential', 'vector', 'three', 'linear'],
+      question: {
+        questionText: 'What is the value of ∫₋₁¹ sin⁵ x cos⁴ x dx?',
+        options: ['1', '0', '2/5', 'π/2'],
+        correctIndex: 1,
+        explanation: 'Since f(−x) = −sin⁵ x cos⁴ x = −f(x) is an odd function on symmetric limits [−1, 1], the definite integral is 0.',
+        difficulty: 'medium',
+        questionType: 'PYQ',
+        keyConcept: 'Definite Integral Symmetry',
+      },
+    },
   ],
   '12-physics': [
     {
@@ -1168,6 +1272,18 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         difficulty: 'easy',
         questionType: 'MCQ',
         keyConcept: 'p–n Junction Forward Bias',
+      },
+    },
+    {
+      keywords: ['optic', 'dual', 'atom', 'nuclei', 'wave'],
+      question: {
+        questionText: 'How does the nuclear density of ²⁷Al compare with the nuclear density of ⁶⁴Cu?',
+        options: ['Ratio 27 : 64', 'Ratio 3 : 4', 'Ratio 1 : 1 (nearly constant)', 'Ratio 4 : 3'],
+        correctIndex: 2,
+        explanation: 'Nuclear radius R = R₀ A^(1/3) makes nuclear volume proportional to mass number A, so nuclear density is independent of A.',
+        difficulty: 'medium',
+        questionType: 'MCQ',
+        keyConcept: 'Constant Nuclear Density',
       },
     },
   ],
@@ -1213,6 +1329,23 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         keyConcept: 'Distinguishing Aldehydes & Ketones',
       },
     },
+    {
+      keywords: ['amine', 'biomolecule', 'solution', 'alcohol'],
+      question: {
+        questionText: 'Why is sucrose a non-reducing sugar even though glucose and fructose are both reducing?',
+        options: [
+          'The anomeric glycosidic linkage connects C-1 of glucose and C-2 of fructose, leaving no free hemiacetal or hemiketal group',
+          'Sucrose contains only five carbon atoms',
+          'Sucrose does not dissolve in water',
+          'Sucrose lacks hydroxyl groups',
+        ],
+        correctIndex: 0,
+        explanation: 'With both reducing carbonyl carbons locked in the glycosidic bond, sucrose cannot open into a free aldehyde/ketone form.',
+        difficulty: 'medium',
+        questionType: 'Competency',
+        keyConcept: 'Non-Reducing Disaccharide (Sucrose)',
+      },
+    },
   ],
   '12-biology': [
     {
@@ -1256,6 +1389,23 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         keyConcept: 'PCR & Taq Polymerase',
       },
     },
+    {
+      keywords: ['organism', 'ecosystem', 'biodiversity', 'population'],
+      question: {
+        questionText: 'In an open marine ecosystem, the pyramid of biomass is typically inverted because:',
+        options: [
+          'Phytoplankton have small standing biomass at any instant yet high turnover rate supporting larger fish biomass',
+          'Fish carry out photosynthesis faster than phytoplankton',
+          'Energy increases at higher trophic levels in water',
+          'Decomposers are absent in oceans',
+        ],
+        correctIndex: 0,
+        explanation: 'Fast-reproducing phytoplankton sustain a heavier standing biomass of zooplankton and fishes (while the pyramid of energy stays upright).',
+        difficulty: 'medium',
+        questionType: 'Competency',
+        keyConcept: 'Marine Inverted Biomass Pyramid',
+      },
+    },
   ],
   '12-english': [
     {
@@ -1290,6 +1440,40 @@ export const SUBJECT_CONCEPT_BANK: Record<string, SubjectQuestionEntry[]> = {
         difficulty: 'medium',
         questionType: 'Competency',
         keyConcept: 'Indigo (Champaran Turning Point)',
+      },
+    },
+    {
+      keywords: ['keeping', 'mother', 'thing', 'roadside', 'aunt', 'jennifer'],
+      question: {
+        questionText: 'In Adrienne Rich’s "Aunt Jennifer’s Tigers", what contrast appears between Aunt Jennifer and the tigers she embroiders?',
+        options: [
+          'Aunt Jennifer is frightened and burdened by marital oppression, while her embroidered tigers stride proudly and fearlessly forever',
+          'Both Aunt Jennifer and the tigers live happily in a forest',
+          'The tigers hide indoors while Aunt Jennifer hunts in the jungle',
+          'She dislikes embroidery and refuses to use wool',
+        ],
+        correctIndex: 0,
+        explanation: 'Her tapestry art expresses the fearless freedom denied to her in life and outlives her struggles.',
+        difficulty: 'medium',
+        questionType: 'Competency',
+        keyConcept: 'Art vs Oppression (Aunt Jennifer)',
+      },
+    },
+    {
+      keywords: ['evans', 'third', 'enemy', 'tiger', 'face', 'memories'],
+      question: {
+        questionText: 'In "The Enemy", why did Dr Sadao Hoki operate on the wounded American POW despite knowing the personal risk in wartime Japan?',
+        options: [
+          'His ethical commitment as a doctor to save human life outweighed wartime prejudice',
+          'The General ordered him secretly to befriend the prisoner',
+          'He hoped to sail back to America with the soldier',
+          'He was unaware of the ongoing war',
+        ],
+        correctIndex: 0,
+        explanation: 'Sadao’s humanitarian conscience and medical training prevented him from letting an injured human die before him.',
+        difficulty: 'easy',
+        questionType: 'MCQ',
+        keyConcept: 'Medical Ethics & Humanism (The Enemy)',
       },
     },
   ],

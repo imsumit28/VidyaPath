@@ -1371,49 +1371,6 @@ function cleanSentence(text: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function getSubjectDistractors(subjectId: string): [string, string, string] {
-  if (subjectId === 'mathematics') {
-    return [
-      'Assuming the algebraic relation holds only for non-negative integers without general validity.',
-      'Applying formulas mechanically without verifying domain restrictions or non-zero denominators.',
-      'Relying purely on rough numerical approximations while omitting formal geometric proofs.',
-    ];
-  }
-  if (subjectId === 'physics' || (subjectId === 'science' && Math.random() > 0.5)) {
-    return [
-      'Neglecting vector directions and treating displacement and acceleration as simple scalars.',
-      'Assuming conservation of energy is violated whenever mechanical friction or heat dissipation occurs.',
-      'Disregarding standard Cartesian sign conventions and SI units during calculation.',
-    ];
-  }
-  if (subjectId === 'chemistry') {
-    return [
-      'Balancing chemical reaction products without conserving elemental atomic masses.',
-      'Assuming endothermic reactions release spontaneous heat into surrounding aqueous solutions.',
-      'Treating covalent sharing and ionic electron transfer as indistinguishable bonding modes.',
-    ];
-  }
-  if (subjectId === 'biology') {
-    return [
-      'Confusing passive concentration-gradient diffusion with active ATP-dependent transport.',
-      'Assuming haploid gametes undergo mitotic differentiation prior to fertilization.',
-      'Overlooking enzymatic regulatory feedback loops in cellular metabolic pathways.',
-    ];
-  }
-  if (subjectId === 'english') {
-    return [
-      'Focusing exclusively on literal plot events while ignoring tone, irony, and character development.',
-      'Assuming the narrative speaker always represents the unexamined autobiographical viewpoint of the author.',
-      'Disregarding poetic structure, figurative imagery, and the central moral question.',
-    ];
-  }
-  return [
-    'Attributing complex historical movements solely to a single isolated event or leader.',
-    'Assuming public institutions operate without constitutional checks, balances, and judicial review.',
-    'Ignoring geographic, economic, and demographic factors in national policy development.',
-  ];
-}
-
 export function generatePlanQuiz(
   classId: ClassId,
   subjectId: string,
@@ -1423,43 +1380,6 @@ export function generatePlanQuiz(
   quizId: string,
 ): Quiz {
   const subjectName = SUBJECT_NAMES[subjectId] || cleanSentence(subjectId);
-  const c0 = plan.concepts[0] || 'Core principles';
-  const c1 = plan.concepts[1] || 'Analytical reasoning';
-  const c2 = plan.concepts[2] || 'Practical applications';
-  const [d1, d2, d3] = getSubjectDistractors(subjectId);
-
-  const chapterAnchored: QuizQuestion[] = [
-    {
-      id: `${quizId}-anchor-1`,
-      questionText: `In NCERT Class ${classId} ${subjectName} Chapter ${chapterNumber} ("${plan.title}"), which statement accurately captures the chapter focus?`,
-      options: [
-        cleanSentence(plan.focus),
-        d1,
-        'Memorising isolated values without understanding conditions of validity.',
-        d2,
-      ],
-      correctIndex: 0,
-      explanation: `NCERT Class ${classId} ${subjectName} Chapter ${chapterNumber} ("${plan.title}") focuses on: ${plan.focus}`,
-      difficulty: 'easy',
-      questionType: 'MCQ',
-      keyConcept: plan.title,
-    },
-    {
-      id: `${quizId}-anchor-2`,
-      questionText: `Which triad of core concepts defines the curriculum scope of "${plan.title}"?`,
-      options: [
-        `${c0}, ${c1}, and ${c2}`,
-        'Unrelated historical dates without conceptual linkages',
-        d2,
-        d3,
-      ],
-      correctIndex: 0,
-      explanation: `The core concepts of "${plan.title}" are ${c0}, ${c1}, and ${c2}.`,
-      difficulty: 'medium',
-      questionType: 'Competency',
-      keyConcept: c0,
-    },
-  ];
 
   // Pull real subject-matter & chapter-matched questions from the curated concept bank
   const realSubjectQuestions = getQuestionsForChapterAndSubject(
@@ -1472,10 +1392,7 @@ export function generatePlanQuiz(
     id: `${quizId}-real-${idx + 1}`,
   }));
 
-  const combined = [...realSubjectQuestions, ...chapterAnchored];
-
-  // Ensure every difficulty tier ('easy', 'medium', 'hard') has at least 2 real questions when available
-  const enrichedQuestions = combined.map((q) => ({
+  const enrichedQuestions = realSubjectQuestions.map((q) => ({
     ...q,
     solutionSteps:
       q.solutionSteps && q.solutionSteps.length > 0
