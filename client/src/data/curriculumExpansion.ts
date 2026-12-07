@@ -1,5 +1,6 @@
 import type { Chapter, Subject, Topic } from '../types';
 import { getPhysicsWallahVideo } from './physicsWallahVideos';
+import { applyAuthoredUpgradeToTopic, findAuthoredLesson, lessonKey } from './lessons';
 
 export type ChapterPlan = { title: string; focus: string; concepts: string[] };
 
@@ -261,146 +262,30 @@ function makeTopic(subject: Subject, grade: string, plan: ChapterPlan, index: nu
     : undefined;
   const selectedVideoUrl = class10MathVideoUrl || pwVideo.videoUrl;
   const selectedVideoId = class10MathVideoUrl?.match(/(?:youtu\.be\/|youtube\.com\/(?:live\/|embed\/|watch\?v=))([^?&/]+)/)?.[1];
-  const isMath = subject.id.includes('math');
-  const isScience = subject.id.includes('sci') || subject.id.includes('phy') || subject.id.includes('chem') || subject.id.includes('bio');
 
-  // 1. Objectives (4 rigorous, active-learning milestones)
-  const objectives = [
-    `Master foundational definitions, terminology, and notation in ${plan.title}.`,
-    `Understand the core conceptual mechanism: ${plan.focus}`,
-    `Analyze and solve standard NCERT problems involving ${plan.concepts.slice(0, 2).join(' and ')}.`,
-    `Apply systematic verification methods, avoid common board exam pitfalls, and present solutions clearly.`,
-  ];
-
-  // 2. Core Formulas / Principles tailored to discipline
-  const keyFormulasOrConcepts = isMath
-    ? [
-        {
-          label: `${plan.title} — Governing Definition`,
-          formulaOrRule: `Standard Form & Domain Constraints for ${plan.title}`,
-          note: `Ensure all boundary values and domain restrictions are checked before applying transformation identities.`,
-        },
-        {
-          label: `${plan.concepts[0] || 'Core Analytical Theorem'}`,
-          formulaOrRule: `Algebraic Verification: LHS ≡ RHS under specified conditions`,
-          note: `Step-by-step deduction rule tested frequently in multi-mark NCERT and board questions.`,
-        },
-        {
-          label: `${plan.concepts[1] || 'Identity / Property'}`,
-          formulaOrRule: `Invariant relation for ${plan.title}`,
-          note: `Simplification shortcut to reduce computation time and verify final numerical answers.`,
-        },
-      ]
-    : isScience
-    ? [
-        {
-          label: `${plan.title} — Fundamental Law`,
-          formulaOrRule: `Governing physical / chemical law for ${plan.title}`,
-          note: `Relates physical quantities with strict adherence to SI units and dimensional homogeneity.`,
-        },
-        {
-          label: `${plan.concepts[0] || 'Conservation & Equilibrium Principle'}`,
-          formulaOrRule: `System Invariant: Input = Output + Dissipation (or balanced state)`,
-          note: `Essential conceptual checkpoint when modeling experiments or solving numerical problems.`,
-        },
-        {
-          label: `${plan.concepts[1] || 'Empirical Verification'}`,
-          formulaOrRule: `Observable Criteria for ${plan.title}`,
-          note: `Experimental signature observed during laboratory demonstrations and board practicals.`,
-        },
-      ]
-    : [
-        {
-          label: `${plan.title} — Thematic Premise`,
-          formulaOrRule: `Central Thesis of ${plan.title}`,
-          note: `The overarching idea that drives narrative development, character choices, and structural pacing.`,
-        },
-        {
-          label: `${plan.concepts[0] || 'Analytical Motif'}`,
-          formulaOrRule: `Literary Device & Textual Evidence`,
-          note: `Identify specific quotes and imagery that reinforce the central message.`,
-        },
-      ];
-
-  // 3. Multi-Section Detailed Study Notes
-  const studyNotes = [
-    {
-      sectionTitle: `1. Foundational Architecture & Core Theory — ${plan.title}`,
-      content: [
-        `In Class ${grade} ${subject.name}, "${plan.title}" serves as an essential milestone. The core conceptual focus centers on: ${plan.focus}`,
-        ...plan.concepts.map(
-          (concept, i) =>
-            `• ${concept}: This represents key pillar ${i + 1} of the chapter. To master this concept, students must understand not just the rote definition, but how it connects logically to surrounding principles. In NCERT and board evaluations, examiners expect clear explanations supported by diagrams, step-by-step reasoning, or algebraic proof.`
-        ),
-        `Understanding these concepts sequentially eliminates confusion and provides the foundation required for advanced applications in subsequent chapters.`,
-      ],
-      calloutBox: {
-        type: 'remember' as const,
-        title: 'Core Conceptual Rule',
-        text: `Always begin problem-solving by writing down the given values, required unknowns, and underlying definition or theorem before carrying out calculations.`,
-      },
-    },
-    {
-      sectionTitle: `2. Step-by-Step Methodology & Problem-Solving Algorithms`,
-      content: [
-        `When approaching questions from "${plan.title}" in assignments and examinations, follow this structured 4-step framework:`,
-        `1. Identify and Categorize: Determine which specific case or condition applies to the problem statement. State the governing theorem or definition explicitly.`,
-        `2. Establish Equations / Logical Steps: Translate the verbal statement into standard mathematical expressions, chemical equations, or analytical arguments.`,
-        `3. Execute Calculation / Derivation: Carry out the algebraic or physical reasoning step-by-step. Keep intermediate calculations tidy and label each milestone.`,
-        `4. Check Validity and Units: Verify whether the final result is physically plausible, within the mathematical domain, and accompanied by correct standard units.`,
-      ],
-      calloutBox: {
-        type: 'tip' as const,
-        title: 'Board Scoring Tip',
-        text: `In CBSE and state board marking schemes, step-marks are awarded for stating formulas, writing balanced equations, and drawing neat labeled diagrams even if the final arithmetic calculation contains a minor slip.`,
-      },
-    },
-    {
-      sectionTitle: `3. Common Student Pitfalls & Error Prevention Strategy`,
-      content: [
-        `Over years of board examination analysis, students commonly lose marks in "${plan.title}" due to three recurring pitfalls:`,
-        `• Sign and Domain Errors: Neglecting negative signs, failing to check division by zero, or ignoring domain constraints (e.g. real numbers vs. integers).`,
-        `• Incomplete Justifications: Writing the final answer directly without quoting the specific theorem or rule that justifies the transition.`,
-        `• Unit Inconsistency: Mixing centimeters with meters, Celsius with Kelvin, or forgetting exponents in dimensional formulas.`,
-        `By deliberately reviewing your work against this checklist, you can easily secure full marks on 3-mark and 5-mark subjective questions.`,
-      ],
-      calloutBox: {
-        type: 'warning' as const,
-        title: 'High-Frequency Exam Trap',
-        text: `Beware of assumptions not stated in the question! Always justify why a formula or rule applies before using it.`,
-      },
-    },
-  ];
-
-  // 4. Interactive Self-Check Practice Questions
-  const practiceQuestions = [
-    {
-      id: `pq-${grade}-${subject.id}-${index + 1}-1`,
-      question: `Explain the fundamental concept of "${plan.concepts[0] || plan.title}" in your own words, stating its primary rule or condition.`,
-      hint: `Start by recalling the official NCERT definition, then explain how it applies in a simple textbook example.`,
-      solution: `1. Definition: ${plan.concepts[0] || plan.title} is a core principle in ${plan.title} designed to ${plan.focus.toLowerCase()}.\n\n2. Key Condition: To satisfy this principle, the standard governing criteria must be established step-by-step.\n\n3. Application: In board questions, state the principle clearly, define all variables used, and show a brief one-line verification.`,
-    },
-    {
-      id: `pq-${grade}-${subject.id}-${index + 1}-2`,
-      question: `What are the crucial step-marks to secure when solving a multi-mark question on "${plan.title}"?`,
-      hint: `Think about the 4-step framework: Given/To Prove, Governing Formula/Theorem, Step-by-Step Derivation, and Concluding Unit/Statement.`,
-      solution: `To achieve 100% marks on a 3-mark or 5-mark question in this chapter:\n• Step 1: Write 'Given' and 'To Prove / To Find' clearly.\n• Step 2: State the standard formula or theorem for ${plan.title}.\n• Step 3: Show detailed intermediate steps without skipping algebraic or logical transitions.\n• Step 4: Box your final answer with the appropriate unit and a concluding sentence.`,
-    },
-  ];
+  const authored = findAuthoredLesson(grade, subject.id, plan.title);
+  if (!authored) {
+    throw new Error(`Missing authored text lesson for "${lessonKey(grade, subject.id, plan.title)}"`);
+  }
 
   return {
     id: `top-${grade}-${subject.id}-${index + 1}-1`,
     topicNumber: 1,
-    title: `${plan.title}: Core Ideas`,
-    duration: '20 mins',
-    description: plan.focus,
+    title: authored.topicTitle || plan.title,
+    duration: authored.duration || '22 mins',
+    description: authored.description || plan.focus,
     videoUrl: selectedVideoUrl,
     videoEmbedId: selectedVideoId || pwVideo.videoEmbedId,
     videoSourceNote: pwVideo.videoSourceNote,
-    objectives,
-    keyFormulasOrConcepts,
-    studyNotes,
-    practiceQuestions,
+    objectives: authored.objectives,
+    prerequisites: authored.prerequisites,
+    keyFormulasOrConcepts: authored.keyFormulasOrConcepts,
+    studyNotes: authored.studyNotes,
+    workedExamples: authored.workedExamples,
+    commonMistakes: authored.commonMistakes,
+    practiceQuestions: authored.practiceQuestions,
+    recap: authored.recap,
+    verification: authored.verification,
   };
 }
 
@@ -421,6 +306,7 @@ export function expandCurriculum(subjects: Subject[], grade: string): Subject[] 
             description: existing.description || plan.focus,
             hasQuiz: true,
             quizId: existing.quizId || quizId,
+            topics: existing.topics.map(applyAuthoredUpgradeToTopic),
           }
         : {
             id: chapterId,

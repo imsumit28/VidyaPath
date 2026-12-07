@@ -676,7 +676,7 @@ export const CURRICULUM_DATA: Record<ClassId, Subject[]> = {
           quizId: 'quiz-10-math-quadratic-equations',
           topics: [
             {
-              id: 'top-10-math-3-1',
+              id: 'top-10-math-4-1',
               topicNumber: 1,
               title: 'Standard Form and Solving by Factorisation',
               duration: '18 mins',
@@ -691,7 +691,7 @@ export const CURRICULUM_DATA: Record<ClassId, Subject[]> = {
               ],
             },
             {
-              id: 'top-10-math-3-2',
+              id: 'top-10-math-4-2',
               topicNumber: 2,
               title: 'Quadratic Formula and Nature of Roots',
               duration: '22 mins',
@@ -1064,15 +1064,15 @@ export const CURRICULUM_DATA: Record<ClassId, Subject[]> = {
         },
         {
           id: 'ch-10-sci-light',
-          chapterNumber: 2,
-          title: 'Light – Reflection and Refraction',
+          chapterNumber: 9,
+          title: 'Light: Reflection and Refraction',
           description: 'Spherical mirrors, ray diagrams, mirror formula, Snell law of refraction, and lens power.',
           estimatedHours: 4.2,
           hasQuiz: true,
           quizId: 'quiz-10-sci-light',
           topics: [
             {
-              id: 'top-10-sci-2-1',
+              id: 'top-10-sci-9-1',
               topicNumber: 1,
               title: 'Reflection of Light and Spherical Mirrors',
               duration: '22 mins',
@@ -1085,7 +1085,7 @@ export const CURRICULUM_DATA: Record<ClassId, Subject[]> = {
         },
         {
           id: 'ch-10-sci-life-processes',
-          chapterNumber: 3,
+          chapterNumber: 5,
           title: 'Life Processes',
           description: 'Autotrophic and heterotrophic nutrition, human respiration, circulatory system, and excretory mechanisms.',
           estimatedHours: 4.5,
@@ -1093,7 +1093,7 @@ export const CURRICULUM_DATA: Record<ClassId, Subject[]> = {
           quizId: 'quiz-10-sci-life-processes',
           topics: [
             {
-              id: 'top-10-sci-3-1',
+              id: 'top-10-sci-5-1',
               topicNumber: 1,
               title: 'Nutrition in Plants and Animals',
               duration: '20 mins',
@@ -1467,8 +1467,8 @@ export const CURRICULUM_DATA: Record<ClassId, Subject[]> = {
         {
           id: 'ch-11-math-1',
           chapterNumber: 1,
-          title: 'Sets and Functions',
-          description: 'Set notation, empty sets, Venn diagrams, Cartesian products, domain and range of real functions.',
+          title: 'Sets',
+          description: 'Set notation, empty sets, Venn diagrams, subsets, power sets, and set operations.',
           estimatedHours: 4.0,
           hasQuiz: true,
           topics: [
@@ -1802,8 +1802,8 @@ export const CURRICULUM_DATA: Record<ClassId, Subject[]> = {
         {
           id: 'ch-12-chem-1',
           chapterNumber: 1,
-          title: 'Solutions and Colligative Properties',
-          description: "Raoult's Law for volatile solutes, ideal and non-ideal solutions, osmotic pressure, and van 't Hoff factor.",
+          title: 'Solutions',
+          description: "Types of solutions, concentration expressions, Raoult's Law, ideal and non-ideal solutions, colligative properties, and van 't Hoff factor.",
           estimatedHours: 4.0,
           hasQuiz: true,
           topics: [
