@@ -21,6 +21,26 @@ export interface PracticeQuestion {
   question: string;
   hint: string;
   solution: string;
+  difficulty?: 'basic' | 'intermediate' | 'challenging';
+}
+
+export interface WorkedExample {
+  title: string;
+  problem: string;
+  steps: string[];
+  answerCheck: string;
+}
+
+export interface CommonMistake {
+  mistake: string;
+  whyItHappens: string;
+  howToAvoid: string;
+}
+
+export interface TopicVerification {
+  source: string;
+  status: 'verified-core' | 'needs-textbook-check';
+  note?: string;
 }
 
 export interface Topic {
@@ -33,9 +53,14 @@ export interface Topic {
   videoEmbedId?: string;
   videoSourceNote?: string;
   objectives: string[];
+  prerequisites?: string[];
   keyFormulasOrConcepts?: KeyConceptOrFormula[];
   studyNotes: StudyNoteSection[];
+  workedExamples?: WorkedExample[];
+  commonMistakes?: CommonMistake[];
   practiceQuestions?: PracticeQuestion[];
+  recap?: string[];
+  verification?: TopicVerification;
 }
 
 export interface Chapter {

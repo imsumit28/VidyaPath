@@ -203,10 +203,10 @@ export const ChapterAccordion: React.FC<ChapterAccordionProps> = ({
                   {/* Right: Badges & Action */}
                   <div className="flex items-center gap-3 shrink-0">
                     <div className="hidden sm:flex items-center gap-2 text-neutral-500">
-                      <span title="Video Lesson Included">
+                      <span title="Video Lesson Optional">
                         <PlayCircle className="w-3.5 h-3.5 text-blue-500" />
                       </span>
-                      <span title="Curated Revision Notes">
+                      <span title="Complete Text Study Lesson">
                         <FileText className="w-3.5 h-3.5 text-sky-400" />
                       </span>
                     </div>

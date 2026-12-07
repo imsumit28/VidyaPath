@@ -25,6 +25,7 @@ interface DemoSheetTopic {
   num: string;
   title: string;
   time: string;
+  chapterId?: string;
 }
 
 interface DemoSheetData {
@@ -62,145 +63,55 @@ export const HomePage: React.FC = () => {
     feedback: recommendationFeedback,
   });
 
-  // Multi-class dynamic demo sheets for the live interactive sheet widget
+  // Multi-class dynamic demo sheets derived from CURRICULUM_DATA so every link matches a real chapter & topic ID.
+  const buildSheet = (cls: ClassId, subjectId: string, tabLabel: string): DemoSheetData | null => {
+    const sub = (CURRICULUM_DATA[cls] || []).find((s) => s.id === subjectId);
+    const ch1 = sub?.chapters[0];
+    if (!sub || !ch1) return null;
+    const rows: Array<DemoSheetTopic & { chapterId: string }> =
+      ch1.topics.length >= 3
+        ? ch1.topics.slice(0, 7).map((t) => ({
+            id: t.id,
+            num: String(t.topicNumber),
+            title: t.title,
+            time: t.duration.replace(/\s*mins?/, 'm'),
+            chapterId: ch1.id,
+          }))
+        : sub.chapters.slice(0, 4).flatMap((ch) =>
+            ch.topics.slice(0, 1).map((t) => ({
+              id: t.id,
+              num: String(ch.chapterNumber),
+              title: `${ch.title}: ${t.title}`,
+              time: t.duration.replace(/\s*mins?/, 'm'),
+              chapterId: ch.id,
+            })),
+          );
+    return {
+      classId: cls,
+      subjectId: sub.id,
+      chapterId: ch1.id,
+      title: `Class ${cls} ${sub.name}: ${ch1.topics.length >= 3 ? ch1.title : 'Chapter Roadmap'}`,
+      tabLabel,
+      topics: rows,
+    };
+  };
+
   const classSheetsMap: Record<ClassId, DemoSheetData[]> = {
-    '8': [
-      {
-        classId: '8',
-        subjectId: 'mathematics',
-        chapterId: 'ch-8-math-rational-numbers',
-        title: 'Class 8 Mathematics: Rational Numbers',
-        tabLabel: 'Math 8',
-        topics: [
-          { id: 'top-8-math-1-1', num: '1', title: 'Equivalent Fractions & Representation', time: '14m' },
-          { id: 'top-8-math-1-2', num: '2', title: 'Closure, Commutativity & Associativity', time: '18m' },
-          { id: 'top-8-math-1-3', num: '3', title: 'Finding Rational Numbers Between Two Values', time: '16m' },
-        ],
-      },
-      {
-        classId: '8',
-        subjectId: 'science',
-        chapterId: 'ch-8-sci-crop-production',
-        title: 'Class 8 Science: Crop Production',
-        tabLabel: 'Science 8',
-        topics: [
-          { id: 'top-8-sci-1-1', num: '1', title: 'Soil Preparation and Sowing Practices', time: '15m' },
-          { id: 'top-8-sci-1-2', num: '2', title: 'Manure, Chemical Fertilisers & Irrigation', time: '18m' },
-          { id: 'top-8-sci-1-3', num: '3', title: 'Harvesting Methods & Safe Grain Storage', time: '16m' },
-        ],
-      },
-    ],
-    '9': [
-      {
-        classId: '9',
-        subjectId: 'science',
-        chapterId: 'ch-9-sci-motion',
-        title: 'Class 9 Science: Motion',
-        tabLabel: 'Science 9',
-        topics: [
-          { id: 'top-9-sci-1-1', num: '1', title: 'Distance vs Displacement Concepts', time: '15m' },
-          { id: 'top-9-sci-1-2', num: '2', title: 'Speed, Velocity & Acceleration', time: '18m' },
-          { id: 'top-9-sci-1-3', num: '3', title: 'Deriving the Three Equations of Motion', time: '22m' },
-        ],
-      },
-      {
-        classId: '9',
-        subjectId: 'mathematics',
-        chapterId: 'ch-9-math-number-systems',
-        title: 'Class 9 Mathematics: Number Systems',
-        tabLabel: 'Math 9',
-        topics: [
-          { id: 'top-9-math-1-1', num: '1', title: 'Real Numbers & Decimal Expansions', time: '16m' },
-          { id: 'top-9-math-1-2', num: '2', title: 'Representing Real Numbers on Number Line', time: '18m' },
-          { id: 'top-9-math-1-3', num: '3', title: 'Laws of Exponents for Real Numbers', time: '15m' },
-        ],
-      },
-    ],
-    '10': [
-      {
-        classId: '10',
-        subjectId: 'mathematics',
-        chapterId: 'ch-10-math-real-numbers',
-        title: 'Class 10 Mathematics: Real Numbers',
-        tabLabel: 'Math 10',
-        topics: [
-          { id: 'top-10-math-1-1', num: '1', title: 'Real Numbers & Number Sets', time: '14m' },
-          { id: 'top-10-math-1-2', num: '2', title: "Euclid's Division Lemma & HCF", time: '18m' },
-          { id: 'top-10-math-1-3', num: '3', title: 'Fundamental Theorem of Arithmetic', time: '16m' },
-          { id: 'top-10-math-1-4', num: '4', title: 'HCF × LCM Relationship & Problems', time: '15m' },
-          { id: 'top-10-math-1-5', num: '5', title: 'Proof of Irrationality (√2, √3)', time: '22m' },
-          { id: 'top-10-math-1-6', num: '6', title: 'Terminating Decimal Criteria', time: '15m' },
-          { id: 'top-10-math-1-7', num: '7', title: 'Chapter Summary & Practice Quiz', time: '12m' },
-        ],
-      },
-      {
-        classId: '10',
-        subjectId: 'science',
-        chapterId: 'ch-10-sci-chemical-reactions',
-        title: 'Class 10 Science: Chemical Reactions',
-        tabLabel: 'Science 10',
-        topics: [
-          { id: 'top-10-sci-1-1', num: '1', title: 'Chemical Changes & Word Equations', time: '15m' },
-          { id: 'top-10-sci-1-2', num: '2', title: 'Balancing Chemical Equations', time: '20m' },
-          { id: 'top-10-sci-1-3', num: '3', title: 'Combination & Decomposition Reactions', time: '18m' },
-          { id: 'top-10-sci-1-4', num: '4', title: 'Displacement & Double Displacement', time: '16m' },
-          { id: 'top-10-sci-1-5', num: '5', title: 'Oxidation, Reduction & Redox', time: '17m' },
-          { id: 'top-10-sci-1-6', num: '6', title: 'Corrosion & Food Rancidity', time: '14m' },
-        ],
-      },
-    ],
-    '11': [
-      {
-        classId: '11',
-        subjectId: 'mathematics',
-        chapterId: 'ch-11-math-sets',
-        title: 'Class 11 Mathematics: Sets & Functions',
-        tabLabel: 'Math 11',
-        topics: [
-          { id: 'top-11-math-1-1', num: '1', title: 'Sets, Subsets and Universal Sets', time: '16m' },
-          { id: 'top-11-math-1-2', num: '2', title: 'Venn Diagrams and Union & Intersection', time: '18m' },
-          { id: 'top-11-math-1-3', num: '3', title: 'Cartesian Product of Sets and Relations', time: '20m' },
-        ],
-      },
-      {
-        classId: '11',
-        subjectId: 'physics',
-        chapterId: 'ch-11-phy-units-measurements',
-        title: 'Class 11 Physics: Physical World & Units',
-        tabLabel: 'Physics 11',
-        topics: [
-          { id: 'top-11-phy-1-1', num: '1', title: 'Fundamental and Derived SI Units', time: '15m' },
-          { id: 'top-11-phy-1-2', num: '2', title: 'Dimensional Analysis and Applications', time: '20m' },
-          { id: 'top-11-phy-1-3', num: '3', title: 'Errors in Measurement & Significant Figures', time: '18m' },
-        ],
-      },
-    ],
-    '12': [
-      {
-        classId: '12',
-        subjectId: 'mathematics',
-        chapterId: 'ch-12-math-relations-functions',
-        title: 'Class 12 Mathematics: Relations & Functions',
-        tabLabel: 'Math 12',
-        topics: [
-          { id: 'top-12-math-1-1', num: '1', title: 'Reflexive, Symmetric & Transitive Relations', time: '18m' },
-          { id: 'top-12-math-1-2', num: '2', title: 'Injective, Surjective and Bijective Functions', time: '20m' },
-          { id: 'top-12-math-1-3', num: '3', title: 'Inverse Trigonometric Functions', time: '22m' },
-        ],
-      },
-      {
-        classId: '12',
-        subjectId: 'physics',
-        chapterId: 'ch-12-phy-electric-charges',
-        title: 'Class 12 Physics: Electric Charges & Fields',
-        tabLabel: 'Physics 12',
-        topics: [
-          { id: 'top-12-phy-1-1', num: '1', title: "Coulomb's Law and Electrostatic Force", time: '18m' },
-          { id: 'top-12-phy-1-2', num: '2', title: 'Electric Field Lines and Dipole Moment', time: '20m' },
-          { id: 'top-12-phy-1-3', num: '3', title: "Gauss's Law and Its Key Applications", time: '24m' },
-        ],
-      },
-    ],
+    '8': [buildSheet('8', 'mathematics', 'Math 8'), buildSheet('8', 'science', 'Science 8')].filter(
+      (s): s is DemoSheetData => s !== null,
+    ),
+    '9': [buildSheet('9', 'science', 'Science 9'), buildSheet('9', 'mathematics', 'Math 9')].filter(
+      (s): s is DemoSheetData => s !== null,
+    ),
+    '10': [buildSheet('10', 'mathematics', 'Math 10'), buildSheet('10', 'science', 'Science 10')].filter(
+      (s): s is DemoSheetData => s !== null,
+    ),
+    '11': [buildSheet('11', 'mathematics', 'Math 11'), buildSheet('11', 'physics', 'Physics 11')].filter(
+      (s): s is DemoSheetData => s !== null,
+    ),
+    '12': [buildSheet('12', 'mathematics', 'Math 12'), buildSheet('12', 'physics', 'Physics 12')].filter(
+      (s): s is DemoSheetData => s !== null,
+    ),
   };
 
   const currentClassSheets = classSheetsMap[selectedClass] || classSheetsMap['10'];
@@ -241,7 +152,7 @@ export const HomePage: React.FC = () => {
           </h1>
 
           <p className="hero-description text-sm sm:text-base max-w-2xl font-normal leading-relaxed text-neutral-300">
-            Build understanding one lesson at a time with structured roadmaps, focused video lectures, bulleted NCERT notes, and chapter retention quizzes.
+            Build understanding one lesson at a time—choose video lectures or complete text-only study with worked examples, clear notes, and practice quizzes.
           </p>
 
           {recommendedAction && (
@@ -385,7 +296,7 @@ export const HomePage: React.FC = () => {
                       </span>
 
                       <Link
-                        to={`/learn/${currentSheet.classId}/${currentSheet.subjectId}/${currentSheet.chapterId}/${t.id}`}
+                        to={`/learn/${currentSheet.classId}/${currentSheet.subjectId}/${t.chapterId || currentSheet.chapterId}/${t.id}`}
                         className={`truncate font-medium transition-colors hover:text-blue-400 ${
                           completed ? 'text-neutral-500 line-through' : 'text-neutral-100'
                         }`}
@@ -397,7 +308,7 @@ export const HomePage: React.FC = () => {
                     <div className="flex items-center gap-3 shrink-0 text-xs">
                       <span className="text-neutral-500 font-mono text-[11px]">{t.time}</span>
                       <Link
-                        to={`/learn/${currentSheet.classId}/${currentSheet.subjectId}/${currentSheet.chapterId}/${t.id}`}
+                        to={`/learn/${currentSheet.classId}/${currentSheet.subjectId}/${t.chapterId || currentSheet.chapterId}/${t.id}`}
                         className="text-blue-400 hover:text-blue-300 font-bold text-xs"
                       >
                         Study →
